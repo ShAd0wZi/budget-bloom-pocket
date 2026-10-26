@@ -1,0 +1,197 @@
+import { useEffect, useRef, useState } from "react";
+import { format } from "date-fns";
+import { Calendar as CalIcon, Camera, ImagePlus, Mic, Sparkles, X, Loader2, ArrowRightLeft } from "lucide-react";
+import { toast } from "sonner";
+import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription } from "@/components/ui/drawer";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { CATEGORIES, CURRENCIES, PAYMENT_METHODS, convert, fmt, parseSmartInput, type CategoryId, type TxType } from "@/lib/finance/data";
+import { useFinance, haptic } from "@/lib/finance/store";
+import { cn } from "@/lib/utils";
+
+async function readImage(file: File): Promise<string> {
+  if (!file.type.startsWith("image/")) throw new Error("Please choose an image file");
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("Couldn't read that image")); i.src = url; });
+    const scale = Math.min(1, 900 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas"); c.width = img.width * scale; c.height = img.height * scale;
+    c.getContext("2d")?.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.7);
+  } finally { URL.revokeObjectURL(url); }
+}
+
+export function ExpenseForm() {
+  const f = useFinance();
+  const editing = f.formOpen.expense;
+  const [smart, setSmart] = useState("");
+  const [amount, setAmount] = useState("");
+  const [currency, setCurrency] = useState(f.currency);
+  const [category, setCategory] = useState<CategoryId>("food");
+  const [title, setTitle] = useState("");
+  const [note, setNote] = useState("");
+  const [date, setDate] = useState<Date>(new Date());
+  const [type, setType] = useState<TxType>("expense");
+  const [method, setMethod] = useState("Card");
+  const [receipt, setReceipt] = useState<string | undefined>();
+  const [busy, setBusy] = useState(false);
+  const [listening, setListening] = useState(false);
+  const cam = useRef<HTMLInputElement>(null);
+  const gal = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!f.formOpen.open) return;
+    const e = editing;
+    setSmart(""); setAmount(e ? String(e.amount) : ""); setCurrency(e?.currency ?? f.currency);
+    setCategory(e?.category ?? "food"); setTitle(e?.title ?? ""); setNote(e?.note ?? "");
+    setDate(e ? new Date(e.date) : new Date()); setType(e?.type ?? "expense"); setMethod(e?.paymentMethod ?? "Card"); setReceipt(e?.receipt);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [f.formOpen]);
+
+  const applySmart = (text: string) => {
+    const r = parseSmartInput(text);
+    if (r.amount !== undefined) setAmount(String(r.amount));
+    if (r.title) setTitle(r.title);
+    if (r.category) setCategory(r.category);
+    if (r.currency) setCurrency(r.currency);
+    if (r.amount !== undefined || r.title) { haptic(10); toast.success("Filled from your text"); }
+    else toast.error("Try something like “45 coffee with team”");
+  };
+
+  const voice = () => {
+    type SR = { lang: string; interimResults: boolean; onresult: (e: { results: { 0: { transcript: string } }[] }) => void; onerror: () => void; onend: () => void; start: () => void };
+    const W = window as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR };
+    const Ctor = W.SpeechRecognition ?? W.webkitSpeechRecognition;
+    if (!Ctor) { toast.error("Voice input isn't supported on this device"); return; }
+    const r = new Ctor(); r.lang = "en-US"; r.interimResults = false;
+    r.onresult = (e) => { const t = e.results[0][0].transcript; setSmart(t); applySmart(t); };
+    r.onerror = () => toast.error("Couldn't hear that — try again");
+    r.onend = () => setListening(false);
+    setListening(true); r.start();
+  };
+
+  const onFile = async (file?: File) => {
+    if (!file) return;
+    try { setReceipt(await readImage(file)); toast.success("Receipt attached"); }
+    catch (err) { toast.error(err instanceof Error ? err.message : "Couldn't attach receipt"); }
+  };
+
+  const num = parseFloat(amount);
+  const save = async () => {
+    if (!num || num <= 0) { toast.error("Enter an amount greater than 0"); return; }
+    setBusy(true);
+    await new Promise((r) => setTimeout(r, 350));
+    const cat = CATEGORIES.find((c) => c.id === category)!;
+    f.saveExpense({ id: editing?.id, amount: num, currency, category, title: title.trim() || cat.label, note: note.trim(), date: date.toISOString(), type, paymentMethod: method, receipt });
+    setBusy(false); haptic([10, 30, 10]); f.closeForm();
+    toast.success(editing ? "Changes saved" : `${type === "income" ? "Income" : type === "transfer" ? "Transfer" : "Expense"} logged`);
+  };
+
+  return (
+    <Drawer open={f.formOpen.open} onOpenChange={(o) => !o && f.closeForm()}>
+      <DrawerContent className="max-h-[94vh]">
+        <DrawerHeader className="text-left">
+          <DrawerTitle className="font-display text-xl">{editing ? "Edit entry" : "Log expense"}</DrawerTitle>
+          <DrawerDescription>Type naturally or fill in the details.</DrawerDescription>
+        </DrawerHeader>
+        <div className="space-y-5 overflow-y-auto px-4 pb-6">
+          {/* smart bar */}
+          <div className="flex items-center gap-2 rounded-2xl border bg-muted/50 p-1.5 pl-3">
+            <Sparkles className="h-4 w-4 shrink-0 text-primary" />
+            <input value={smart} onChange={(e) => setSmart(e.target.value)} onKeyDown={(e) => e.key === "Enter" && applySmart(smart)}
+              placeholder="45 coffee with team" aria-label="Smart input" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+            <Button size="icon" variant="ghost" className={cn("rounded-xl", listening && "animate-pulse text-destructive")} onClick={voice} aria-label="Voice input"><Mic className="h-4 w-4" /></Button>
+            <Button size="sm" className="rounded-xl" onClick={() => applySmart(smart)} disabled={!smart.trim()}>Fill</Button>
+          </div>
+
+          {/* type */}
+          <div className="grid grid-cols-3 gap-1 rounded-2xl bg-muted p-1" role="radiogroup" aria-label="Entry type">
+            {(["expense", "income", "transfer"] as TxType[]).map((t) => (
+              <button key={t} role="radio" aria-checked={type === t} onClick={() => setType(t)}
+                className={cn("rounded-xl py-2 text-sm font-semibold capitalize transition", type === t ? "bg-card text-foreground shadow-card" : "text-muted-foreground")}>{t}</button>
+            ))}
+          </div>
+
+          {/* amount */}
+          <div>
+            <div className="flex items-center gap-2">
+              <Select value={currency} onValueChange={setCurrency}>
+                <SelectTrigger className="h-16 w-24 rounded-2xl font-semibold" aria-label="Currency"><SelectValue /></SelectTrigger>
+                <SelectContent>{CURRENCIES.map((c) => <SelectItem key={c.code} value={c.code}>{c.code}</SelectItem>)}</SelectContent>
+              </Select>
+              <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} placeholder="0.00" aria-label="Amount"
+                className="h-16 min-w-0 flex-1 rounded-2xl border bg-card px-4 font-display text-3xl font-bold outline-none focus:ring-2 focus:ring-ring" />
+            </div>
+            {currency !== f.currency && num > 0 && (
+              <p className="mt-2 flex items-center gap-1.5 text-sm text-muted-foreground"><ArrowRightLeft className="h-3.5 w-3.5" />≈ {fmt(convert(num, currency, f.currency), f.currency)} at demo rates</p>
+            )}
+          </div>
+
+          <div className="space-y-2"><Label htmlFor="title">Name</Label><Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="What was it?" /></div>
+
+          {/* category grid */}
+          <div>
+            <Label>Category</Label>
+            <div className="mt-2 grid grid-cols-4 gap-2">
+              {CATEGORIES.map((c) => { const Icon = c.icon; const on = c.id === category; return (
+                <button key={c.id} onClick={() => { setCategory(c.id); haptic(5); }} aria-pressed={on}
+                  className={cn("flex flex-col items-center gap-1 rounded-2xl border p-2 text-[11px] font-medium transition active:scale-95", on ? "border-primary bg-primary/10" : "border-transparent bg-muted/60")}>
+                  <Icon className="h-5 w-5" style={{ color: c.color }} />{c.label}
+                </button>); })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-2">
+              <Label>Date</Label>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" className="w-full justify-start font-normal"><CalIcon className="h-4 w-4" />{format(date, "MMM d, yyyy")}</Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar mode="single" selected={date} onSelect={(d) => d && setDate(d)} initialFocus className="pointer-events-auto p-3" />
+                </PopoverContent>
+              </Popover>
+            </div>
+            <div className="space-y-2">
+              <Label>Payment</Label>
+              <Select value={method} onValueChange={setMethod}>
+                <SelectTrigger aria-label="Payment method"><SelectValue /></SelectTrigger>
+                <SelectContent>{PAYMENT_METHODS.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="space-y-2"><Label htmlFor="note">Note</Label><Textarea id="note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a description" /></div>
+
+          {/* receipt */}
+          <div>
+            <Label>Receipt</Label>
+            <input ref={cam} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ""; }} />
+            <input ref={gal} type="file" accept="image/*" className="hidden" onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ""; }} />
+            {receipt ? (
+              <div className="relative mt-2 overflow-hidden rounded-2xl border">
+                <img src={receipt} alt="Receipt preview" className="max-h-48 w-full object-cover" />
+                <Button size="icon" variant="secondary" className="absolute right-2 top-2 rounded-full" onClick={() => setReceipt(undefined)} aria-label="Remove receipt"><X className="h-4 w-4" /></Button>
+              </div>
+            ) : (
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <Button variant="outline" onClick={() => cam.current?.click()}><Camera className="h-4 w-4" />Camera</Button>
+                <Button variant="outline" onClick={() => gal.current?.click()}><ImagePlus className="h-4 w-4" />Gallery</Button>
+              </div>
+            )}
+          </div>
+
+          <Button size="lg" className="h-14 w-full rounded-2xl text-base" onClick={save} disabled={busy}>
+            {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : editing ? "Save changes" : "Save"}
+          </Button>
+        </div>
+      </DrawerContent>
+    </Drawer>
+  );
+}

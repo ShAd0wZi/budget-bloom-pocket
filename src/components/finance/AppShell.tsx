@@ -1,0 +1,58 @@
+import { Link, useLocation } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+import { Home, List, PieChart, Repeat, Settings, Plus, WifiOff, Wallet } from "lucide-react";
+import { useFinance, haptic } from "@/lib/finance/store";
+import { LockScreen } from "./LockScreen";
+import { ExpenseForm } from "./ExpenseForm";
+import { cn } from "@/lib/utils";
+
+const NAV = [
+  { to: "/", label: "Home", icon: Home },
+  { to: "/expenses", label: "Expenses", icon: List },
+  { to: "/insights", label: "Insights", icon: PieChart },
+  { to: "/commitments", label: "Plans", icon: Repeat },
+  { to: "/settings", label: "Settings", icon: Settings },
+] as const;
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const f = useFinance();
+  const loc = useLocation();
+
+  if (!f.ready) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-background">
+        <div className="grid h-16 w-16 animate-pulse place-items-center rounded-3xl bg-hero text-hero-foreground"><Wallet className="h-8 w-8" /></div>
+      </div>
+    );
+  }
+  if (f.locked) return <LockScreen />;
+
+  return (
+    <div className="mx-auto min-h-screen max-w-md bg-background pb-28">
+      {!f.online && (
+        <div className="sticky top-0 z-30 flex items-center justify-center gap-2 bg-warning px-4 py-1.5 text-xs font-semibold text-accent-foreground">
+          <WifiOff className="h-3.5 w-3.5" /> Offline — changes saved on this device
+        </div>
+      )}
+      {children}
+      <ExpenseForm />
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 mx-auto max-w-md border-t bg-card/90 px-2 pt-2 backdrop-blur-xl pb-safe">
+        <div className="relative grid grid-cols-5">
+          {NAV.map((n) => {
+            const active = n.to === "/" ? loc.pathname === "/" : loc.pathname.startsWith(n.to);
+            const Icon = n.icon;
+            return (
+              <Link key={n.to} to={n.to} onClick={() => haptic(5)} className={cn("flex flex-col items-center gap-0.5 py-1 text-[11px] font-semibold transition", active ? "text-primary" : "text-muted-foreground")}>
+                <Icon className={cn("h-5 w-5 transition", active && "scale-110")} />{n.label}
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
+      <button onClick={() => { haptic(10); f.openForm(); }} aria-label="Log expense"
+        className="fixed bottom-24 right-[max(1.25rem,calc(50vw-14rem+1.25rem))] z-40 grid h-14 w-14 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-card transition active:scale-90">
+        <Plus className="h-7 w-7" />
+      </button>
+    </div>
+  );
+}
