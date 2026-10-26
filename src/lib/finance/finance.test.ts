@@ -14,7 +14,7 @@ describe("finance rules", () => {
   });
   it("sorts newest first", () => {
     const s = sortByDateDesc([{ date: "2026-01-01" }, { date: "2026-03-01" }]);
-    expect(s[0].date).toBe("2026-03-01");
+    expect(s[0]!.date).toBe("2026-03-01");
   });
   it("converts with mock rates", () => {
     expect(convert(92, "EUR", "USD")).toBeCloseTo(100);

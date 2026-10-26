@@ -69,7 +69,7 @@ export function ExpenseForm() {
     const Ctor = W.SpeechRecognition ?? W.webkitSpeechRecognition;
     if (!Ctor) { toast.error("Voice input isn't supported on this device"); return; }
     const r = new Ctor(); r.lang = "en-US"; r.interimResults = false;
-    r.onresult = (e) => { const t = e.results[0][0].transcript; setSmart(t); applySmart(t); };
+    r.onresult = (e) => { const t = e.results[0]![0].transcript; setSmart(t); applySmart(t); };
     r.onerror = () => toast.error("Couldn't hear that — try again");
     r.onend = () => setListening(false);
     setListening(true); r.start();
