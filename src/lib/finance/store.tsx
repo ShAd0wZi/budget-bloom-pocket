@@ -27,7 +27,7 @@ function useFinanceState() {
   const [s, setS] = useState<Persisted>(() => defaults());
   const [ready, setReady] = useState(false);
   const [locked, setLocked] = useState(true);
-  const [formOpen, setFormOpen] = useState<{ open: boolean; expense?: Expense }>({ open: false });
+  const [formOpen, setFormOpen] = useState<{ open: boolean; expense?: Expense | undefined }>({ open: false });
   const [syncing, setSyncing] = useState(false);
   const [online, setOnline] = useState(true);
 

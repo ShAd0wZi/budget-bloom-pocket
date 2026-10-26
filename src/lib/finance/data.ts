@@ -21,7 +21,7 @@ export const CATEGORIES: { id: CategoryId; label: string; icon: LucideIcon; colo
   { id: "other", label: "Other", icon: CircleEllipsis, color: "var(--cat-11)", keywords: [] },
 ];
 
-export const getCategory = (id: string) => CATEGORIES.find((c) => c.id === id) ?? CATEGORIES[CATEGORIES.length - 1];
+export const getCategory = (id: string) => CATEGORIES.find((c) => c.id === id) ?? CATEGORIES[CATEGORIES.length - 1]!;
 
 /** Static mock rates: 1 USD = rate units of currency */
 export const CURRENCIES: { code: string; symbol: string; rate: number }[] = [
@@ -56,11 +56,11 @@ export const fmt = (amount: number, code: string) => {
 export type TxType = "expense" | "income" | "transfer";
 export type Expense = {
   id: string; title: string; note: string; amount: number; currency: string; category: CategoryId;
-  date: string; type: TxType; paymentMethod: string; receipt?: string; synced: boolean;
+  date: string; type: TxType; paymentMethod: string; receipt?: string | undefined; synced: boolean;
 };
 export type Frequency = "daily" | "weekly" | "monthly" | "yearly";
 export type Subscription = { id: string; name: string; amount: number; frequency: Frequency; nextDue: string; category: CategoryId };
-export type Split = { id: string; person: string; note: string; amount: number; settled: boolean; expenseId?: string };
+export type Split = { id: string; person: string; note: string; amount: number; settled: boolean; expenseId?: string | undefined };
 
 export const PAYMENT_METHODS = ["Card", "Cash", "Bank transfer", "Wallet"];
 
@@ -138,13 +138,13 @@ export function lockoutMs(failedAttempts: number) {
 export function parseSmartInput(text: string) {
   const t = text.trim();
   const m = t.match(/(\d+(?:[.,]\d{1,2})?)/);
-  const amount = m ? parseFloat(m[1].replace(",", ".")) : undefined;
+  const amount = m ? parseFloat(m[1]!.replace(",", ".")) : undefined;
   const rest = (m ? t.replace(m[0], "") : t).replace(/\s+/g, " ").replace(/^(for|on)\s+/i, "").trim();
   const lower = rest.toLowerCase();
   const cur = CURRENCIES.find((c) => new RegExp(`\\b${c.code}\\b`, "i").test(t));
   const cat = CATEGORIES.find((c) => c.keywords.some((k) => lower.includes(k)));
   const title = rest.replace(cur ? new RegExp(`\\b${cur.code}\\b`, "i") : /$^/, "").trim();
-  return { amount, title: title ? title[0].toUpperCase() + title.slice(1) : "", category: cat?.id, currency: cur?.code };
+  return { amount, title: title ? title[0]!.toUpperCase() + title.slice(1) : "", category: cat?.id, currency: cur?.code };
 }
 
 export function toCSV(list: Expense[]) {
