@@ -69,7 +69,7 @@ export function ExpenseForm() {
     const Ctor = W.SpeechRecognition ?? W.webkitSpeechRecognition;
     if (!Ctor) { toast.error("Voice input isn't supported on this device"); return; }
     const r = new Ctor(); r.lang = "en-US"; r.interimResults = false;
-    r.onresult = (e) => { const t = e.results[0]![0].transcript; setSmart(t); applySmart(t); };
+    r.onresult = (e) => { const t = e.results[0]![0].transcript.trim(); if (!t) return; setSmart(t); applySmart(t); };
     r.onerror = () => toast.error("Couldn't hear that — try again");
     r.onend = () => setListening(false);
     setListening(true); r.start();
@@ -153,7 +153,7 @@ export function ExpenseForm() {
                 <PopoverTrigger asChild>
                   <Button variant="outline" className="w-full justify-start font-normal"><CalIcon className="h-4 w-4" />{format(date, "MMM d, yyyy")}</Button>
                 </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="start">
+                <PopoverContent className="w-[min(280px,85vw)] p-0" align="center">
                   <Calendar mode="single" selected={date} onSelect={(d) => d && setDate(d)} initialFocus className="pointer-events-auto p-3" />
                 </PopoverContent>
               </Popover>

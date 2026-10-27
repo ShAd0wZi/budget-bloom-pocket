@@ -12,17 +12,17 @@ export interface BackendAllData {
   subscriptions: Subscription[];
   splits: Split[];
   budgets: Record<string, Record<string, number>>;
-  monthlyBudget?: number;
+  monthlyBudget?: number | undefined;
   user?: {
-    id?: string;
-    email?: string;
-    name?: string;
-    default_currency?: string;
-    pin_hash?: string;
-    biometrics_enabled?: boolean;
-    monthly_budget?: number;
-  } | null;
-  categories?: Array<{ id: string; name: string; icon: string; color: string }>;
+    id?: string | undefined;
+    email?: string | undefined;
+    name?: string | undefined;
+    default_currency?: string | undefined;
+    pin_hash?: string | undefined;
+    biometrics_enabled?: boolean | undefined;
+    monthly_budget?: number | undefined;
+  } | null | undefined;
+  categories?: Array<{ id: string; name: string; icon: string; color: string }> | undefined;
   timestamp: string;
 }
 
@@ -306,7 +306,7 @@ export async function fetchAllBackendData(
     subscriptions,
     splits,
     budgets,
-    monthlyBudget: raw.user?.monthly_budget ? Number(raw.user.monthly_budget) : monthlyBudget,
+    monthlyBudget: raw.user?.monthly_budget ? Number(raw.user.monthly_budget) : (monthlyBudget ?? 0),
     user: raw.user || null,
     categories: raw.categories,
     timestamp: raw.timestamp || new Date().toISOString(),

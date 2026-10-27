@@ -28,7 +28,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (f.locked) return <LockScreen />;
 
   return (
-    <div className="mx-auto min-h-screen max-w-md bg-background pb-28">
+    <div className="relative mx-auto min-h-screen max-w-md overflow-x-hidden bg-background pb-28">
       {!f.online && (
         <div className="sticky top-0 z-30 flex items-center justify-center gap-2 bg-warning px-4 py-1.5 text-xs font-semibold text-accent-foreground">
           <WifiOff className="h-3.5 w-3.5" /> Offline — changes saved on this device
@@ -49,8 +49,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           })}
         </div>
       </nav>
-      <button onClick={() => { haptic(10); f.openForm(); }} aria-label="Log expense"
-        className="fixed bottom-24 right-[max(1.25rem,calc(50vw-14rem+1.25rem))] z-40 grid h-14 w-14 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-card transition active:scale-90">
+      {/* FAB: right-aligned inside the max-w-md column at all viewport widths */}
+      <button
+        onClick={() => { haptic(10); f.openForm(); }}
+        aria-label="Log expense"
+        className="fixed bottom-24 right-[max(1.25rem,calc((100vw-min(100vw,28rem))/2+1.25rem))] z-40 grid h-14 w-14 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-card transition active:scale-90"
+      >
         <Plus className="h-7 w-7" />
       </button>
     </div>

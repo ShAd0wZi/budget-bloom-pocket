@@ -76,7 +76,7 @@ function Insights() {
         right={
           <div className="flex items-center gap-1 rounded-2xl border bg-card p-1 shadow-card">
             <button onClick={() => shift(-1)} aria-label="Previous month" className="rounded-xl p-1.5 transition hover:bg-muted active:scale-90"><ChevronLeft className="h-4 w-4" /></button>
-            <span className="min-w-20 text-center text-xs font-bold">{format(month, "MMM yyyy")}</span>
+            <span className="w-[4.5rem] text-center text-xs font-bold">{format(month, "MMM yyyy")}</span>
             <button onClick={() => shift(1)} aria-label="Next month" disabled={isThisMonth} className="rounded-xl p-1.5 transition hover:bg-muted active:scale-90 disabled:opacity-30"><ChevronRight className="h-4 w-4" /></button>
           </div>
         }
@@ -125,7 +125,7 @@ function Insights() {
                     <CategoryIcon id={id} size="sm" />
                     <span className="flex-1 text-sm font-semibold">{c.label}</span>
                     <span className="text-xs text-muted-foreground">{Math.round(pct)}%</span>
-                    <span className="w-20 text-right text-sm font-bold">{money(total)}</span>
+                    <span className="shrink-0 text-right text-sm font-bold">{money(total)}</span>
                   </div>
                   <Bar value={pct} color={c.color} />
                 </div>

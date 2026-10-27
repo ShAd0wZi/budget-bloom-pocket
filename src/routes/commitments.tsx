@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+﻿import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { format } from "date-fns";
 import { Check, HandCoins, Pencil, Plus, RefreshCw, Repeat, Trash2, Users } from "lucide-react";
@@ -93,8 +93,8 @@ function Commitments() {
                       {days <= 0 ? "Due today" : `Due in ${days}d`} · {format(new Date(s.nextDue), "MMM d")} · {s.frequency}
                     </p>
                   </div>
-                  <p className="text-sm font-bold">{money(s.amount)}</p>
-                  <div className="flex shrink-0 gap-1">
+                  <p className="shrink-0 text-sm font-bold">{money(s.amount)}</p>
+                  <div className="flex shrink-0 gap-0.5">
                     <button
                       onClick={() => { haptic(8); f.renewSub(s.id); toast.success(`${s.name} renewed and logged`); }}
                       aria-label={`Mark ${s.name} as paid`}

@@ -46,7 +46,7 @@ export function ConnectSheetModal({
 
       // If user pasted a Google Sheet URL directly
       if (isSheetUrl && !isAppsScriptUrl) {
-        const envUrl = (import.meta.env.VITE_APPS_SCRIPT_URL as string) || "";
+        const envUrl = (import.meta.env["VITE_APPS_SCRIPT_URL"] as string) || "";
         if (envUrl) {
           targetUrl = envUrl;
         } else {

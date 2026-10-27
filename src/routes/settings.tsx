@@ -138,7 +138,7 @@ function Settings() {
         />
         <div>
           <p className="mb-2 text-sm font-semibold">Category limits · {format(new Date(), "MMMM")}</p>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {CATEGORIES.filter((c) => c.id !== "salary").map((c) => (
               <label key={c.id} className="flex items-center gap-2 rounded-2xl border bg-muted/40 px-3 py-2">
                 <span className="flex-1 truncate text-xs font-semibold">{c.label}</span>

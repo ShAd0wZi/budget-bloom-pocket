@@ -84,7 +84,7 @@ export function LockScreen() {
             ))}
           </div>
           <p role="alert" className="h-5 text-sm font-medium text-destructive">{error}</p>
-          <div className="mt-4 grid grid-cols-3 gap-4">
+          <div className="mt-4 grid w-full max-w-xs grid-cols-3 gap-3">
             {keypad.map((k) => <Key key={k} onClick={() => press(k)} disabled={lockedFor > 0}>{k}</Key>)}
             {mode === "unlock" && f.biometric ? (
               <Key onClick={biometric} label="Use biometrics" disabled={lockedFor > 0}>
@@ -139,8 +139,12 @@ function Shell({ children }: { children: React.ReactNode }) {
 
 function Key({ children, onClick, disabled, label }: { children: React.ReactNode; onClick: () => void; disabled?: boolean; label?: string }) {
   return (
-    <button aria-label={label} disabled={disabled} onClick={onClick}
-      className="grid h-[72px] w-[72px] place-items-center rounded-full bg-secondary font-display text-2xl font-semibold transition active:scale-90 active:bg-primary active:text-primary-foreground disabled:opacity-40">
+    <button
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="grid aspect-square w-full max-w-[72px] place-items-center justify-self-center rounded-full bg-secondary font-display text-2xl font-semibold transition active:scale-90 active:bg-primary active:text-primary-foreground disabled:opacity-40"
+    >
       {children}
     </button>
   );

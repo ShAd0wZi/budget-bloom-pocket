@@ -64,7 +64,10 @@ export type Split = { id: string; person: string; note: string; amount: number; 
 
 export const PAYMENT_METHODS = ["Card", "Cash", "Bank transfer", "Wallet"];
 
-export const uid = () => Math.random().toString(36).slice(2, 10);
+export const uid = () =>
+  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID().replace(/-/g, "").slice(0, 8)
+    : Math.random().toString(36).slice(2, 10);
 
 export const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 

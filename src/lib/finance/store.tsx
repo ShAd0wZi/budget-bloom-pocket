@@ -57,7 +57,7 @@ export type Persisted = {
 };
 
 const KEY = "ledgerly-v1";
-const ENV_BACKEND_URL = (import.meta.env.VITE_APPS_SCRIPT_URL as string) || "";
+const ENV_BACKEND_URL = (import.meta.env["VITE_APPS_SCRIPT_URL"] as string) || "";
 
 function defaults(): Persisted {
   return {
@@ -521,6 +521,7 @@ function useFinanceState() {
       localStorage.removeItem(KEY);
       setS(defaults());
       setLocked(true);
+      setFormOpen({ open: false });
     },
   };
 
@@ -534,7 +535,14 @@ function useFinanceState() {
       !initialSyncAttempted.current
     ) {
       initialSyncAttempted.current = true;
-      actions.sync(activeUrl, true);
+      // Invoke sync through a stable reference to avoid stale closure
+      void (async () => {
+        try {
+          await actions.sync(activeUrl, true);
+        } catch {
+          /* silent — initial sync is best-effort */
+        }
+      })();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, s.sheetConnected, activeUrl]);
