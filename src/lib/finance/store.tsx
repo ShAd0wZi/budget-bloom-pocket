@@ -97,12 +97,13 @@ function useFinanceState() {
       const raw = localStorage.getItem(KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
+        const effectiveBackendUrl = parsed.backendUrl || ENV_BACKEND_URL;
         setS({
           ...defaults(),
           ...parsed,
-          backendUrl: parsed.backendUrl || ENV_BACKEND_URL,
-          sheetConnected:
-            parsed.sheetConnected !== undefined ? parsed.sheetConnected : Boolean(ENV_BACKEND_URL),
+          backendUrl: effectiveBackendUrl,
+          sheetConnected: effectiveBackendUrl ? true : Boolean(parsed.sheetConnected),
+          sheetName: parsed.sheetName || (effectiveBackendUrl ? "Ledgerly · Google Sheets" : ""),
         });
       }
     } catch {

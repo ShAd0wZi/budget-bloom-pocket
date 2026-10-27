@@ -33,9 +33,13 @@ jobs:
 
       - name: Build web application
         run: npm run build
+        env:
+          VITE_APPS_SCRIPT_URL: ${{ secrets.VITE_APPS_SCRIPT_URL }}
 
       - name: Prepare APK web assets & sync Capacitor
         run: npm run cap:sync
+        env:
+          VITE_APPS_SCRIPT_URL: ${{ secrets.VITE_APPS_SCRIPT_URL }}
 
       - name: Make Gradle wrapper executable
         run: chmod +x android/gradlew
