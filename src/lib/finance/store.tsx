@@ -78,7 +78,7 @@ function useFinanceState() {
     },
     openForm: (expense?: Expense) => setFormOpen({ open: true, expense }),
     closeForm: () => setFormOpen({ open: false }),
-    saveExpense: (x: Omit<Expense, "id" | "synced"> & { id?: string }) => {
+    saveExpense: (x: Omit<Expense, "id" | "synced"> & { id?: string | undefined }) => {
       setS((p) => {
         if (x.id) return { ...p, expenses: p.expenses.map((e) => (e.id === x.id ? { ...e, ...x, synced: false } as Expense : e)) };
         return { ...p, expenses: [{ ...x, id: uid(), synced: false } as Expense, ...p.expenses] };
@@ -86,7 +86,7 @@ function useFinanceState() {
     },
     deleteExpense: (id: string) => setS((p) => ({ ...p, expenses: p.expenses.filter((e) => e.id !== id), splits: p.splits.map((sp) => sp.expenseId === id ? { ...sp, expenseId: undefined } : sp) })),
     restoreExpense: (x: Expense) => setS((p) => ({ ...p, expenses: [x, ...p.expenses] })),
-    saveSub: (x: Omit<Subscription, "id"> & { id?: string }) => setS((p) => x.id
+    saveSub: (x: Omit<Subscription, "id"> & { id?: string | undefined }) => setS((p) => x.id
       ? { ...p, subscriptions: p.subscriptions.map((v) => (v.id === x.id ? { ...v, ...x } as Subscription : v)) }
       : { ...p, subscriptions: [...p.subscriptions, { ...x, id: uid() }] }),
     deleteSub: (id: string) => setS((p) => ({ ...p, subscriptions: p.subscriptions.filter((v) => v.id !== id) })),
