@@ -1,276 +1,100 @@
-# Budget Bloom Pocket
+# Ledgerly · Budget Bloom Pocket
 
-Only frontend no need backend
+A modern, mobile-first personal finance application with smart expense logging, monthly budgets, recurring subscription tracking, bill splitting, visual insights, and PIN protection.
 
+The application is powered by an offline-first architecture with a complete **Google Sheets backend** via **Google Apps Script (`Code.gs`)**.
 
+---
 
-Got it — here’s the frontend-only version. It should use local/mock data and simulated states, with no real backend, authentication, or Google Sheets integration.
+## Architecture Overview
 
+- **Frontend**: Built with React 19, TypeScript, TanStack Router / TanStack Start, Vite, Tailwind CSS v4, and Radix UI.
+- **Backend (`Code.gs`)**: Standalone Google Apps Script running inside Google Sheets, exposing a full REST API for data persistence.
+- **Data Synchronization**: Offline-first with local persistence in `localStorage`. Automatically syncs with Google Sheets whenever an internet connection is available.
 
+---
 
-## Prompt
+## Google Apps Script Backend (`Code.gs`)
 
+The backend script [`Code.gs`](./Code.gs) manages 6 sheets inside your Google Spreadsheet:
 
+1. **`expenses`**: Transaction records (`id`, `user_id`, `date`, `title`, `amount`, `currency`, `category`, `note`, `payment_method`, `type`, `receipt_url`, `created_at`).
+2. **`budgets`**: Monthly spending limits (`id`, `user_id`, `category`, `month`, `limit_amount`, `currency`).
+3. **`recurring`**: Subscriptions and repeated bills (`id`, `user_id`, `name`, `amount`, `currency`, `frequency`, `next_due`, `category`, `status`).
+4. **`splits`**: IOUs and shared expenses (`id`, `expense_id`, `payer_id`, `participant_name`, `amount_owed`, `settled`, `note`).
+5. **`categories`**: Category definitions (`id`, `user_id`, `name`, `icon`, `color`).
+6. **`users`**: User profiles and security preferences (`id`, `email`, `name`, `avatar_url`, `default_currency`, `pin_hash`, `biometrics_enabled`, `monthly_budget`, `created_at`, `updated_at`).
 
-Build the final **frontend-only** version of a mobile personal finance app. Use local mock data, local state management, and simulated loading/sync states. Do **not** implement a real backend, database, authentication service, Google Sheets integration, or cloud sync. Prioritize a polished, intuitive UI, smooth animations, clean component structure, and realistic placeholder data.
+### Supported API Actions
 
+- `ping`: Health check.
+- `init_database`: Automatic sheet creation, header styling, and seeding default categories.
+- `get_all_data`: Fast single round-trip fetch for all user data.
+- `add_expense`, `update_expense`, `delete_expense`, `batch_sync_expenses`.
+- `save_budget`: Single or batch category budget persistence.
+- `save_recurring`, `delete_recurring`.
+- `save_split`, `settle_split`, `delete_split`.
+- `sync_user`: Profile and settings synchronization.
+- `migrateOldExpenses`: One-click conversion for legacy expense spreadsheets.
 
+---
 
-### 1. PIN Lock Screen
+## Quick Setup: Deploying the Backend
 
+1. **Create or open a Google Sheet**:
+   - Go to [Google Sheets](https://sheets.new) and create a new blank spreadsheet.
+2. **Open Apps Script Editor**:
+   - In Google Sheets menu, click **Extensions** > **Apps Script**.
+3. **Paste `Code.gs`**:
+   - Delete any default code in `Code.gs` and paste the entire contents of [`Code.gs`](./Code.gs).
+4. **Deploy as Web App**:
+   - Click **Deploy** > **New deployment**.
+   - Select type: **Web app**.
+   - **Execute as**: `Me (your email)`
+   - **Who has access**: `Anyone` *(required for the web app to communicate with your sheet)*
+   - Click **Deploy** and authorize permissions when prompted.
+5. **Connect to the App**:
+   - Copy the deployed **Web app URL** (ending in `/exec`).
+   - In the app, click **Google Sheet** (or go to **Settings** > **Data & sync** > **Connect**), paste your URL, and click **Connect**.
+   - Alternatively, create a `.env` file from [`.env.example`](./.env.example):
+     ```env
+     VITE_APPS_SCRIPT_URL=https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec
+     ```
 
+---
 
-- 4-dot PIN entry with haptic feedback
+## Key Features
 
-- Biometric unlock button for Face ID / Fingerprint when available
+- **Dashboard**: Monthly spending overview, budget pacing progress, net income/spending, and quick sync action.
+- **Expenses**: Full transaction list, smart NLP text input (*e.g., "45 coffee with team"*), speech-to-text recognition, category filtering, search, and CSV export.
+- **Commitments & Subscriptions**: Track recurring expenses (daily, weekly, monthly, yearly), auto-log renewals, and manage shared bill IOUs.
+- **Visual Insights**: Category spending breakdown, savings rate calculation, and a 6-month historical trend chart.
+- **Security & Privacy**: 4-digit PIN lock with temporary lockout after repeated failed attempts and biometric unlock.
+- **Themes**: Dark, light, and system auto-theme support.
 
-- Clear error message for an incorrect PIN
+---
 
-- Automatically prompt biometric authentication on app launch
+## Local Development
 
-- Brute-force protection with a temporary lockout after repeated failed attempts
+```sh
+# Install dependencies
+npm install
 
-- “Forgot PIN” recovery flow, simulated entirely on the frontend
+# Start development server
+npm run dev
 
+# Run test suite
+npm test
 
+# Build for production
+npm run build
+```
 
-### 2. Dashboard
+---
 
-
-
-- Time-based greeting header using a mock user name
-
-- Database connection status pill: Sheets Live, Demo, or Connect
-
-- Lock button when PIN protection is active
-
-- Hero card showing monthly total spent with a budget progress bar
-
-- Budget pacing celebration badge, such as “Great pacing!”
-
-- Quick actions: Log Expense, Insights, and Commitments
-
-- Quick stats tiles for active subscriptions and total amount owed by friends
-
-- Recent expenses list showing the top 5 entries with category icons, amounts, and dates
-
-- Pull-to-refresh that simulates a sync with a short loading state
-
-- Connect Google Sheet modal trigger, opening a frontend-only modal
-
-- Dynamically display the user’s name from local app state
-
-- Correctly map each expense category to its matching icon
-
-- Sort expenses by date, newest first
-
-
-
-### 3. Expenses List + Add Modal
-
-
-
-- Full expense list with search
-
-- Horizontally scrollable category filter chips
-
-- Expense cards showing category icon, name, note, date, sync status, receipt indicator, amount, and delete action
-
-- Tap an expense card to open Expense Detail
-
-- Add Expense modal with:
-
-  - Smart NLP-style input bar, for example: “45 coffee with team”
-
-  - Voice input button, UI-only or using the device’s available speech input
-
-  - Amount input with a currency picker
-
-  - Currency conversion preview using static/mock exchange rates
-
-  - Category grid picker
-
-  - Note or description field
-
-  - Receipt attachment through camera and gallery
-
-  - Receipt preview with a remove button
-
-  - Save button
-
-- Fix category icons so every category displays the correct icon
-
-- Fix receipt image selection so it does not crash on supported devices
-
-- Add a date picker so users can log expenses for past or future dates
-
-- Allow editing an existing expense
-
-- Add an expense type selector: Expense, Income, or Transfer
-
-
-
-### 4. Insights
-
-
-
-- Month navigator with previous and next arrows
-
-- Overview card showing total spent for the selected month and an export button
-
-- Budget health section showing spent amount versus limit with a progress bar
-
-- “Manage Category Budgets” link that opens the Budget Manager modal
-
-- Smart insights showing top spending category and daily average spend
-
-- Donut chart for the top 5 spending categories
-
-- Color distribution bar
-
-- Category breakdown list with individual progress bars and percentages
-
-- Bar chart showing spending by category
-
-- Line chart showing a 6-month spending trend
-
-- CSV export that generates a file locally and opens the share sheet
-
-- Budget Manager modal with per-category limit inputs and a save-all action
-
-- Re-initialize the Budget Manager modal whenever the selected month changes
-
-- Show a loading indicator during CSV export
-
-- Add an income versus expense comparison section
-
-
-
-### 5. Commitments
-
-
-
-- Segmented control with Subscriptions and Split Bills tabs
-
-- Subscriptions list showing name, amount, frequency, next due date, and delete action
-
-- Add subscription modal with service name, amount, and frequency
-
-- Split Bills list showing person, note, amount, and a settle/unsettle toggle
-
-- “Total Owed To You” banner
-
-- Add split modal with person, amount, and note
-
-- Helpful empty states for both tabs
-
-- Allow editing an existing subscription
-
-- Add a category selector when creating a subscription
-
-- Include Daily as a subscription frequency option
-
-- Allow deleting split bills
-
-- Automatically create a local expense entry when a subscription renewal is simulated
-
-
-
-### 6. Settings
-
-
-
-- Google Sheets connection row that opens a frontend-only Connect Sheet modal
-
-- Sync with Google Sheets row showing a simulated last sync timestamp
-
-- 4-digit PIN lock toggle with a remove confirmation
-
-- Biometric unlock toggle, requiring PIN protection to be enabled first
-
-- “Lock Vault Now” button
-
-- Base currency picker supporting 12 currencies
-
-- Theme mode selector: Dark, Light, and System
-
-- About section with app name and version information
-
-- Clear data / reset app option with confirmation
-
-- Logout option that returns the user to the PIN Lock Screen
-
-- Notification preferences allowing users to enable or disable budget alerts
-
-- Remove the notification test button from the final release
-
-
-
-### 7. Expense Detail
-
-
-
-- Back navigation button
-
-- Amount hero card showing currency and sync status badge
-
-- Detail rows for date, category, note, currency, payment method, type, and expense ID
-
-- Receipt image viewer
-
-- “No receipt attached” placeholder
-
-- Associated splits list with settle status
-
-- Delete button with confirmation
-
-- Edit expense button
-
-- Share individual expense option
-
-
-
-### General Requirements
-
-
-
-- Frontend only: all data should be stored locally or mocked in memory/local storage
-
-- No real API calls, backend endpoints, OAuth, or cloud database integration
-
-- Simulate sync, connection status, and loading states convincingly
-
-- Use consistent typography, spacing, colors, and iconography across all screens
-
-- Support dark and light themes
-
-- Handle loading, empty, error, and offline states gracefully
-
-- Keep sensitive-looking data protected behind PIN or biometric authentication
-
-- Ensure every user action has clear feedback, such as loading states, success toasts, or error 
-
-messages
-
-- Make the app production-ready from a UI/UX perspective, accessible, and responsive across supported device sizes
+## Built with Lovable
 
 This project was built with [Lovable](https://lovable.dev).
 
-## Build with Lovable
-
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/b8ee8636-dab5-4408-b102-670fd9c6527e).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
-
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
-
-```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
-```
+- **Editor**: Continue developing this project in the [Lovable editor](https://lovable.dev/projects/b8ee8636-dab5-4408-b102-670fd9c6527e).
+- **Git Sync**: Changes pushed to `main` automatically sync back into the Lovable editor.
