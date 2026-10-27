@@ -8,12 +8,13 @@
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
-    "build:apk": "vite build && node scripts/prepare-apk-assets.cjs && cap sync android",
-    "cap:sync": "node scripts/prepare-apk-assets.cjs && cap sync android",
+    "build:apk": "npm run build:spa && cap sync android",
+    "cap:sync": "npm run build:spa && cap sync android",
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "build:spa": "vite build --config vite.config.spa.ts"
   },
   "overrides": {
     "rolldown": "1.2.1"

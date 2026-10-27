@@ -2,7 +2,21 @@ const fs = require("fs");
 const path = require("path");
 
 const publicDir = path.resolve(__dirname, "../.output/public");
+const indexPath = path.join(publicDir, "index.html");
 const assetsDir = path.join(publicDir, "assets");
+
+if (!fs.existsSync(publicDir)) {
+  console.log("No .output/public directory found");
+  process.exit(0);
+}
+
+if (fs.existsSync(indexPath)) {
+  const content = fs.readFileSync(indexPath, "utf8");
+  if (content.includes("<script type=\"module\"") && content.includes("<div id=\"root\">")) {
+    console.log(".output/public/index.html is already valid for native APK build.");
+    process.exit(0);
+  }
+}
 
 if (!fs.existsSync(assetsDir)) {
   console.log("No assets directory found in .output/public");
@@ -35,5 +49,5 @@ const htmlContent = `<!DOCTYPE html>
 </html>
 `;
 
-fs.writeFileSync(path.join(publicDir, "index.html"), htmlContent, "utf8");
+fs.writeFileSync(indexPath, htmlContent, "utf8");
 console.log("Prepared .output/public/index.html for native APK build.");
