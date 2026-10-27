@@ -22,6 +22,13 @@ dist-ssr
 .env.*.local
 !.env.example
 
+# Android / Gradle
+.gradle/
+**/build/
+android/app/build/
+android/.gradle/
+android/local.properties
+
 # Wrangler / Cloudflare
 .wrangler/
 .dev.vars

@@ -1,0 +1,14 @@
+{
+  "name": "Ledgerly",
+  "slug": "ledgerly",
+  "version": "1.0.0",
+  "android": {
+    "package": "com.shad0wzi.budgetbloom",
+    "permissions": [
+      "USE_BIOMETRIC",
+      "USE_FINGERPRINT",
+      "VIBRATE",
+      "INTERNET"
+    ]
+  }
+}

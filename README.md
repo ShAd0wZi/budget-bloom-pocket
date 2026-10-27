@@ -2,7 +2,7 @@
 
 A modern, mobile-first personal finance application with smart expense logging, monthly budgets, recurring subscription tracking, bill splitting, visual insights, and PIN protection.
 
-The application is powered by an offline-first architecture with a complete **Google Sheets backend** via **Google Apps Script (`Code.gs`)**.
+The application is powered by an offline-first architecture with a complete **Google Sheets backend** via **Google Apps Script (`Code.gs`)** and an automated **Android APK build pipeline via GitHub Actions**.
 
 ---
 
@@ -11,6 +11,7 @@ The application is powered by an offline-first architecture with a complete **Go
 - **Frontend**: Built with React 19, TypeScript, TanStack Router / TanStack Start, Vite, Tailwind CSS v4, and Radix UI.
 - **Backend (`Code.gs`)**: Standalone Google Apps Script running inside Google Sheets, exposing a full REST API for data persistence.
 - **Data Synchronization**: Offline-first with local persistence in `localStorage`. Automatically syncs with Google Sheets whenever an internet connection is available.
+- **Mobile Packaging**: Capacitor native Android container with biometrics, internet, and vibration permissions enabled.
 
 ---
 
@@ -63,6 +64,19 @@ The backend script [`Code.gs`](./Code.gs) manages 6 sheets inside your Google Sp
 
 ---
 
+## Android APK Build Pipeline (GitHub Actions)
+
+An automated GitHub Actions workflow is configured in [`.github/workflows/build-apk.yml`](./.github/workflows/build-apk.yml).
+
+### How It Works:
+1. Every time you push to `main` (or run it manually from GitHub's **Actions** tab), GitHub Actions triggers automatically.
+2. It sets up Node.js 20, Java 17, and the Android SDK.
+3. Builds the web application, prepares the native assets, and invokes Gradle to assemble the Android APK.
+4. Uploads the generated APK (`app-debug.apk`) as a downloadable artifact named **`ledgerly-android-apk`** on the GitHub Actions run summary page.
+5. Download the APK directly from GitHub and install it on your Android phone!
+
+---
+
 ## Key Features
 
 - **Dashboard**: Monthly spending overview, budget pacing progress, net income/spending, and quick sync action.
@@ -88,6 +102,9 @@ npm test
 
 # Build for production
 npm run build
+
+# Build and sync for Android native APK
+npm run build:apk
 ```
 
 ---
