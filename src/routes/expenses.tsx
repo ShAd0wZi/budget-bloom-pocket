@@ -4,7 +4,7 @@ import { format, isToday, isYesterday } from "date-fns";
 import { Download, ReceiptText, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useFinance, haptic } from "@/lib/finance/store";
-import { CATEGORIES, sortByDateDesc, toCSV, type TxType } from "@/lib/finance/data";
+import { CATEGORIES, sortByDateDesc, toCSV, type Expense, type TxType } from "@/lib/finance/data";
 import { Card, CategoryIcon, EmptyState, PageHeader, useMoney } from "@/components/finance/ui";
 import { cn } from "@/lib/utils";
 
@@ -29,7 +29,7 @@ function dayLabel(iso: string) {
   return format(d, "EEEE, MMM d");
 }
 
-export function exportCSV(rows: ReturnType<typeof sortByDateDesc>) {
+export function exportCSV(rows: Expense[]) {
   const blob = new Blob([toCSV(rows)], { type: "text/csv" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
