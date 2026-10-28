@@ -17,7 +17,7 @@ export function ProfileSetup() {
   const [error, setError] = useState('');
   const [confirm, setConfirm] = useState('');
   const [values, setValues] = useState<SetupValues>({ name: '', email: '', currency: f.currency, theme: f.theme,
-    pin: '', password: '', sheetName: '', biometric: false, demoData: true });
+    pin: '', password: '', sheetName: '', biometric: false, demoData: false });
   const update = (patch: Partial<SetupValues>) => { setValues(v => ({ ...v, ...patch })); setError(''); };
   const next = () => {
     if (step === 0) {
@@ -62,9 +62,8 @@ export function ProfileSetup() {
         </>}
         {step === 2 && <>
           <div className="space-y-2"><Label>Appearance</Label><Select value={values.theme} onValueChange={theme => { if (theme === 'dark' || theme === 'light' || theme === 'system') update({ theme }); }}><SelectTrigger aria-label="Setup appearance"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="dark">Dark</SelectItem><SelectItem value="light">Light</SelectItem><SelectItem value="system">System</SelectItem></SelectContent></Select></div>
-          <div className="space-y-2"><Label htmlFor="setup-sheet">Sheet name (optional)</Label><Input id="setup-sheet" placeholder="My monthly expenses" value={values.sheetName} onChange={e => update({ sheetName: e.target.value })} /><p className="text-xs text-muted-foreground">Demo preference only. No Google Sheet is connected.</p></div>
-          <div className="flex items-center justify-between gap-3"><Label htmlFor="setup-demo">Start with sample transactions</Label><Switch id="setup-demo" checked={values.demoData} onCheckedChange={demoData => update({ demoData })} /></div>
-          <div className="border-y py-4"><p className="font-semibold">{values.name}</p><p className="break-all text-sm text-muted-foreground">{values.email}</p><p className="mt-2 text-xs text-muted-foreground">{values.currency} · {values.demoData ? 'Sample data' : 'Fresh start'} · PIN enabled</p></div>
+          <div className="space-y-2"><Label htmlFor="setup-sheet">Sheet name (optional)</Label><Input id="setup-sheet" placeholder="My monthly expenses" value={values.sheetName} onChange={e => update({ sheetName: e.target.value })} /><p className="text-xs text-muted-foreground">You can connect your Google Sheet in Settings anytime.</p></div>
+          <div className="border-y py-4"><p className="font-semibold">{values.name}</p><p className="break-all text-sm text-muted-foreground">{values.email}</p><p className="mt-2 text-xs text-muted-foreground">{values.currency} · Clean slate · PIN enabled</p></div>
         </>}
       </div>
       {error && <p role="alert" className="mt-4 text-sm text-destructive">{error}</p>}

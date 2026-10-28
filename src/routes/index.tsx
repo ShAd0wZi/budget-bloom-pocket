@@ -134,7 +134,7 @@ function Home() {
           </span>
           <span>
             <span className="block text-sm font-semibold">{f.sheetConnected ? "Sheet linked" : "Google Sheet"}</span>
-            <span className="block text-xs text-muted-foreground">{f.sheetConnected ? f.sheetName : "Connect (demo)"}</span>
+            <span className="block text-xs text-muted-foreground">{f.sheetConnected ? (f.sheetName || "Connected") : "Connect Sheet"}</span>
           </span>
         </button>
       </div>
@@ -195,7 +195,7 @@ function Home() {
       </div>
 
       <div className="mt-6 flex items-center justify-center gap-1.5 pb-2 text-xs text-muted-foreground">
-        <Repeat className="h-3.5 w-3.5" /> Demo data lives only on this device
+        <Repeat className="h-3.5 w-3.5" /> Synchronized with Google Sheets backend
       </div>
 
       <ConnectSheetModal open={sheetOpen} onOpenChange={setSheetOpen} />

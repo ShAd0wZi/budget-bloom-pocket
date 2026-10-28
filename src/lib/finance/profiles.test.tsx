@@ -42,11 +42,28 @@ describe('local profiles', () => {
   });
   it('deletes a split without deleting its linked expense', async () => {
     const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
-    await act(async () => hook.result.current.completeSetup({ ...setup, demoData: true }));
-    act(() => hook.result.current.deleteSplit('p1'));
-    expect(hook.result.current.splits.some(s => s.id === 'p1')).toBe(false);
+    await act(async () => hook.result.current.completeSetup(setup));
+    act(() => hook.result.current.saveExpense({ id: 'e9', title: 'Dinner', note: '', amount: 100, currency: 'LKR', category: 'food', date: new Date().toISOString(), type: 'expense', paymentMethod: 'Card' }));
+    act(() => hook.result.current.addSplit({ person: 'Sam', note: 'Dinner', amount: 50, expenseId: 'e9' }));
+    const splitId = hook.result.current.splits[0]!.id;
+    act(() => hook.result.current.deleteSplit(splitId));
+    expect(hook.result.current.splits.some(s => s.id === splitId)).toBe(false);
     expect(hook.result.current.expenses.some(e => e.id === 'e9')).toBe(true);
-    expect(hook.result.current.splits.map(s => s.id)).toEqual(['p2', 'p3']);
+  });
+
+  it('preserves backendUrl when set is called and starts with empty data', async () => {
+    const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
+    await act(async () => hook.result.current.completeSetup(setup));
+    expect(hook.result.current.expenses).toEqual([]);
+    expect(hook.result.current.subscriptions).toEqual([]);
+    expect(hook.result.current.splits).toEqual([]);
+
+    act(() => hook.result.current.set({ backendUrl: 'https://script.google.com/macros/s/test/exec' }));
+    expect(hook.result.current.backendUrl).toBe('https://script.google.com/macros/s/test/exec');
+
+    act(() => hook.result.current.set({ userName: 'Taylor Updated' }));
+    expect(hook.result.current.backendUrl).toBe('https://script.google.com/macros/s/test/exec');
+    expect(hook.result.current.userName).toBe('Taylor Updated');
   });
   it('accepts the local password and rejects a different password', async () => {
     const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
