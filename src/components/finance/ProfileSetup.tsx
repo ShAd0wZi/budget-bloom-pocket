@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Loader2, ShieldCheck, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { useFinance } from '@/lib/finance/store';
+import { registerBiometric } from '@/lib/finance/biometrics';
 import { CURRENCIES } from '@/lib/finance/data';
 import { validateSetup, type ProfileSetup as SetupValues } from '@/lib/finance/profiles';
 import { Button } from '@/components/ui/button';
@@ -58,7 +59,27 @@ export function ProfileSetup() {
           <div className="space-y-2"><Label htmlFor="setup-pin">4-digit PIN</Label><Input id="setup-pin" type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" value={values.pin} onChange={e => update({ pin: e.target.value.replace(/\D/g, '') })} /></div>
           <div className="space-y-2"><Label htmlFor="setup-confirm">Confirm PIN</Label><Input id="setup-confirm" type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" value={confirm} onChange={e => { setConfirm(e.target.value.replace(/\D/g, '')); setError(''); }} /></div>
           <div className="space-y-2"><Label htmlFor="setup-password">Password (optional)</Label><Input id="setup-password" type="password" autoComplete="new-password" placeholder="At least 8 characters" value={values.password} onChange={e => update({ password: e.target.value })} /></div>
-          <div className="flex items-center justify-between gap-3"><Label htmlFor="setup-bio">Simulated biometric unlock</Label><Switch id="setup-bio" checked={values.biometric} onCheckedChange={biometric => update({ biometric })} /></div>
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="setup-bio">Biometric unlock</Label>
+            <Switch
+              id="setup-bio"
+              checked={values.biometric}
+              onCheckedChange={async (biometric) => {
+                if (biometric) {
+                  try {
+                    await registerBiometric(values.name, values.email);
+                    update({ biometric: true });
+                    toast.success("Biometrics enrolled");
+                  } catch (err: unknown) {
+                    toast.error(err instanceof Error ? err.message : "Failed to enroll biometrics");
+                    update({ biometric: false });
+                  }
+                } else {
+                  update({ biometric: false });
+                }
+              }}
+            />
+          </div>
         </>}
         {step === 2 && <>
           <div className="space-y-2"><Label>Appearance</Label><Select value={values.theme} onValueChange={theme => { if (theme === 'dark' || theme === 'light' || theme === 'system') update({ theme }); }}><SelectTrigger aria-label="Setup appearance"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="dark">Dark</SelectItem><SelectItem value="light">Light</SelectItem><SelectItem value="system">System</SelectItem></SelectContent></Select></div>
