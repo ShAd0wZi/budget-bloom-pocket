@@ -72,48 +72,10 @@ export const uid = () =>
 export const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 
 export function makeSeed() {
-  const now = new Date();
-  const day = (n: number) => { const d = new Date(now); d.setDate(d.getDate() - n); d.setHours(12, 0, 0, 0); return d.toISOString(); };
-  const e = (id: string, title: string, amount: number, category: CategoryId, ago: number, note = "", type: TxType = "expense"): Expense => ({
-    id, title, note, amount, currency: "USD", category, date: day(ago), type, paymentMethod: "Card", synced: ago > 1,
-  });
-  const expenses: Expense[] = [
-    e("e1", "Coffee with team", 18.5, "food", 0, "Blue Bottle"),
-    e("e2", "Uber to office", 14.2, "transport", 1),
-    e("e3", "Weekly groceries", 86.4, "groceries", 2, "Whole Foods"),
-    e("e4", "Electricity bill", 64, "bills", 4),
-    e("e5", "Movie night", 32, "entertainment", 5, "IMAX with Sam"),
-    e("e6", "Pharmacy", 21.75, "health", 7),
-    e("e7", "Sneakers", 120, "shopping", 9),
-    e("e8", "Salary", 4200, "salary", 10, "October payroll", "income"),
-    e("e9", "Dinner at Nobu", 145, "food", 12, "Split with Alex"),
-    e("e10", "Flight to Denver", 289, "travel", 35),
-    e("e11", "Rent", 1450, "bills", 38),
-    e("e12", "Groceries", 110, "groceries", 45),
-    e("e13", "Online course", 89, "education", 70),
-    e("e14", "Rent", 1450, "bills", 68),
-    e("e15", "Concert", 75, "entertainment", 100),
-    e("e16", "Rent", 1450, "bills", 98),
-    e("e17", "Hotel", 320, "travel", 130),
-    e("e18", "Rent", 1450, "bills", 128),
-    e("e19", "Groceries", 95, "groceries", 160),
-  ];
-  const sub = (id: string, name: string, amount: number, frequency: Frequency, inDays: number, category: CategoryId): Subscription => {
-    const d = new Date(now); d.setDate(d.getDate() + inDays); return { id, name, amount, frequency, nextDue: d.toISOString(), category };
-  };
   return {
-    expenses,
-    subscriptions: [
-      sub("s1", "Netflix", 15.49, "monthly", 3, "entertainment"),
-      sub("s2", "Spotify", 10.99, "monthly", 11, "entertainment"),
-      sub("s3", "iCloud+", 2.99, "monthly", 20, "bills"),
-      sub("s4", "Gym membership", 45, "monthly", 6, "health"),
-    ] as Subscription[],
-    splits: [
-      { id: "p1", person: "Alex", note: "Dinner at Nobu", amount: 72.5, settled: false, expenseId: "e9" },
-      { id: "p2", person: "Sam", note: "Movie tickets", amount: 16, settled: false, expenseId: "e5" },
-      { id: "p3", person: "Priya", note: "Cab to airport", amount: 22, settled: true },
-    ] as Split[],
+    expenses: [] as Expense[],
+    subscriptions: [] as Subscription[],
+    splits: [] as Split[],
   };
 }
 
