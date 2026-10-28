@@ -179,7 +179,7 @@ function Home() {
             const c = getCategory(e.category);
             const income = e.type === "income";
             return (
-              <button key={e.id} onClick={() => { haptic(5); f.openForm(e); }} className="flex w-full items-center gap-3 p-4 text-left transition active:bg-muted/50">
+              <button key={e.id} onClick={() => { haptic(5); f.openDetail(e); }} className="flex w-full items-center gap-3 p-4 text-left transition active:bg-muted/50">
                 <CategoryIcon id={e.category} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold">{e.title}</p>

@@ -1,0 +1,72 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { webcrypto } from 'node:crypto';
+import { FinanceProvider, useFinance } from './store';
+import { createCredential, passwordDigest, validateSetup, type ProfileSetup } from './profiles';
+
+const setup: ProfileSetup = { name: 'Taylor', email: 'taylor@example.com', currency: 'LKR', theme: 'light', pin: '6789', password: '', sheetName: 'Monthly spending', biometric: false, demoData: false };
+beforeEach(() => {
+  localStorage.clear();
+  vi.stubGlobal('crypto', webcrypto);
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+});
+describe('local profiles', () => {
+  it('collects setup once and restores the chosen name, email, currency and sheet after reopening', async () => {
+    const first = renderHook(() => useFinance(), { wrapper: FinanceProvider });
+    await waitFor(() => expect(first.result.current.ready).toBe(true));
+    expect(first.result.current.setupCompleted).toBe(false);
+    await act(async () => first.result.current.completeSetup(setup));
+    expect(first.result.current.userName).toBe('Taylor');
+    expect(first.result.current.email).toBe('taylor@example.com');
+    expect(first.result.current.currency).toBe('LKR');
+    expect(first.result.current.sheetName).toBe('Monthly spending');
+    first.unmount();
+    const reopened = renderHook(() => useFinance(), { wrapper: FinanceProvider });
+    await waitFor(() => expect(reopened.result.current.ready).toBe(true));
+    expect(reopened.result.current.setupCompleted).toBe(true);
+    expect(reopened.result.current.pin).toBe('6789');
+    expect(reopened.result.current.locked).toBe(true);
+  });
+  it('switches profiles without sharing transactions and locks the selected profile', async () => {
+    const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
+    await act(async () => hook.result.current.completeSetup(setup));
+    const firstId = hook.result.current.profileId;
+    act(() => hook.result.current.saveExpense({ title: 'Private coffee', note: '', amount: 45, currency: 'LKR', category: 'food', date: new Date().toISOString(), type: 'expense', paymentMethod: 'Cash' }));
+    act(() => hook.result.current.beginProfile());
+    await act(async () => hook.result.current.completeSetup({ ...setup, name: 'Sam', email: 'sam@example.com', pin: '4321' }));
+    expect(hook.result.current.expenses).toHaveLength(0);
+    act(() => hook.result.current.switchProfile(firstId));
+    expect(hook.result.current.expenses.map(e => e.title)).toEqual(['Private coffee']);
+    expect(hook.result.current.locked).toBe(true);
+    act(() => expect(hook.result.current.tryPin('6789')).toBe('ok'));
+  });
+  it('deletes a split without deleting its linked expense', async () => {
+    const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
+    await act(async () => hook.result.current.completeSetup({ ...setup, demoData: true }));
+    act(() => hook.result.current.deleteSplit('p1'));
+    expect(hook.result.current.splits.some(s => s.id === 'p1')).toBe(false);
+    expect(hook.result.current.expenses.some(e => e.id === 'e9')).toBe(true);
+    expect(hook.result.current.splits.map(s => s.id)).toEqual(['p2', 'p3']);
+  });
+  it('accepts the local password and rejects a different password', async () => {
+    const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
+    await act(async () => hook.result.current.completeSetup({ ...setup, password: 'test-only-password' }));
+    act(() => hook.result.current.lock());
+    await act(async () => expect(await hook.result.current.tryPassword('wrong-password')).toBe('wrong'));
+    expect(hook.result.current.locked).toBe(true);
+    await act(async () => expect(await hook.result.current.tryPassword('test-only-password')).toBe('ok'));
+    expect(hook.result.current.locked).toBe(false);
+  });
+  it('requires a name, valid email and matching-length PIN for setup', () => {
+    expect(validateSetup({ ...setup, name: '' })).toBe('Enter your name');
+    expect(validateSetup({ ...setup, email: 'invalid' })).toBe('Enter a valid email');
+    expect(validateSetup({ ...setup, pin: '12' })).toBe('Choose a 4-digit PIN');
+    expect(validateSetup(setup, ['TAYLOR@example.com'])).toBe('A profile with this email already exists');
+  });
+  it('stores a salted digest instead of a literal password', async () => {
+    const credential = await createCredential('test-only-password');
+    expect(credential.passwordHash).not.toBe('test-only-password');
+    expect(await passwordDigest('test-only-password', credential.passwordSalt)).toBe(credential.passwordHash);
+    expect(await passwordDigest('other-password', credential.passwordSalt)).not.toBe(credential.passwordHash);
+  });
+});

@@ -8,3 +8,7 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- FinanceProvider owns browser-local profile snapshots, keeps their financial data isolated, and gates first-use setup before the lock screen so profile changes cannot expose another profile's open forms.
+- Password checks use browser Web Crypto digests with per-profile salts; they are demo locks, not real authentication or encrypted storage.
+- Expense detail and profile setup are shared shell views rather than separate routes so they work from every transaction list and preserve the underlying page.

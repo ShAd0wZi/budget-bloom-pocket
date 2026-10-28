@@ -5,6 +5,7 @@ import { useFinance, haptic } from "@/lib/finance/store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { ProfileSwitcher } from "./ProfileSwitcher";
 
 type Mode = "unlock" | "forgot-email" | "forgot-code" | "new-pin" | "confirm-pin";
 
@@ -19,6 +20,8 @@ export function LockScreen() {
   const [code, setCode] = useState("");
   const [sentCode, setSentCode] = useState("");
   const [newPin, setNewPin] = useState("");
+  const [password, setPassword] = useState("");
+  const [passwordBusy, setPasswordBusy] = useState(false);
   const autoPrompted = useRef(false);
   const lockedFor = Math.max(0, Math.ceil((f.lockedUntil - now) / 1000));
   const hasPin = !!f.pin;
@@ -33,10 +36,6 @@ export function LockScreen() {
     f.unlock(); toast.success("Unlocked");
   };
 
-  useEffect(() => {
-    if (!autoPrompted.current && hasPin && f.biometric && f.lockedUntil < Date.now()) { autoPrompted.current = true; void biometric(); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const fail = (msg: string) => { setError(msg); setShake(true); haptic([40, 60, 40]); setTimeout(() => { setShake(false); setPin(""); }, 420); };
 
@@ -68,6 +67,7 @@ export function LockScreen() {
         <h1 className="text-2xl font-bold">Hi, {f.userName}</h1>
         <p className="mt-2 text-sm text-muted-foreground">PIN protection is off. Add one in Settings to secure your vault.</p>
         <Button size="lg" className="mt-8 w-full rounded-2xl" onClick={() => f.unlock()}>Open my vault</Button>
+        <div className="mt-4 w-full"><ProfileSwitcher /></div>
       </Shell>
     );
   }
@@ -98,6 +98,16 @@ export function LockScreen() {
             <button className="mt-8 text-sm font-semibold text-primary" onClick={() => setMode("forgot-email")}>Forgot PIN?</button>
           )}
           {scanning && <p className="mt-4 text-sm text-muted-foreground">Scanning…</p>}
+          {mode === 'unlock' && <div className="mt-4 w-full space-y-3">
+            {f.passwordHash && <form className="space-y-2" onSubmit={async event => {
+              event.preventDefault(); setPasswordBusy(true);
+              try { const result = await f.tryPassword(password); if (result !== 'ok') { setError(result === 'locked' ? 'Too many attempts. Temporarily locked.' : 'Incorrect password'); setPassword(''); } }
+              catch { setError('Could not check password. Use your PIN.'); }
+              finally { setPasswordBusy(false); }
+            }}><Input type="password" autoComplete="current-password" aria-label="Profile password" placeholder="Or enter your password" value={password} onChange={event => setPassword(event.target.value)} /><Button variant="secondary" className="w-full" disabled={!password || passwordBusy || lockedFor > 0}>{passwordBusy ? 'Checking…' : 'Sign in with password'}</Button></form>}
+            <ProfileSwitcher />
+            <p className="text-xs text-muted-foreground">Local demo sign-in{f.biometric ? ' · Biometrics are simulated' : ''}</p>
+          </div>}
         </>
       ) : mode === "forgot-email" ? (
         <div className="w-full text-left animate-rise">
