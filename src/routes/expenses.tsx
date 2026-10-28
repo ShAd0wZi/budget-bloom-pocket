@@ -161,7 +161,7 @@ function Expenses() {
                 const income = e.type === "income";
                 return (
                   <div key={e.id} className="group flex items-center gap-3 p-4">
-                    <button onClick={() => { haptic(5); f.openForm(e); }} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                    <button onClick={() => { haptic(5); f.openDetail(e); }} className="flex min-w-0 flex-1 items-center gap-3 text-left">
                       <CategoryIcon id={e.category} />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold">{e.title}</p>

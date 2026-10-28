@@ -10,6 +10,7 @@ import { useFinance, haptic, type Theme } from "@/lib/finance/store";
 import { CATEGORIES, CURRENCIES, sortByDateDesc } from "@/lib/finance/data";
 import { Card, PageHeader } from "@/components/finance/ui";
 import { ConnectSheetModal } from "@/components/finance/ConnectSheetModal";
+import { ProfileSwitcher } from "@/components/finance/ProfileSwitcher";
 import { exportCSV } from "./expenses";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -81,6 +82,7 @@ function Settings() {
 
       {/* profile */}
       <Section icon={<User className="h-5 w-5 text-primary" />} title="Profile">
+        <ProfileSwitcher />
         <div className="space-y-2">
           <Label htmlFor="name">Name</Label>
           <Input id="name" value={f.userName} onChange={(e) => f.set({ userName: e.target.value })} />
@@ -209,7 +211,7 @@ function Settings() {
       <Section icon={<CloudUpload className="h-5 w-5 text-primary" />} title="Data & sync">
         <Row
           label="Google Sheet"
-          hint={f.sheetConnected ? `Connected · ${f.sheetName}` : "Mirror expenses to a sheet (demo)"}
+          hint={f.sheetConnected ? `Demo preference · ${f.sheetName}` : "Sheet preference only (demo)"}
           control={
             <Button variant="outline" size="sm" onClick={() => setSheetOpen(true)}>
               <FileSpreadsheet className="h-4 w-4" />{f.sheetConnected ? "Manage" : "Connect"}
@@ -238,12 +240,12 @@ function Settings() {
             <AlertDialogHeader>
               <AlertDialogTitle>Reset everything?</AlertDialogTitle>
               <AlertDialogDescription>
-                This wipes all expenses, budgets, splits and settings on this device, then restores the demo data. There's no undo.
+                This wipes all profiles, expenses, budgets, splits and settings on this device and returns to setup. There's no undo.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Keep my data</AlertDialogCancel>
-              <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => { f.reset(); toast.success("Fresh start — demo data restored"); }}>
+              <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => { f.reset(); toast.success("All profiles removed — fresh start"); }}>
                 Reset
               </AlertDialogAction>
             </AlertDialogFooter>

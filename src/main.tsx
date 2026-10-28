@@ -8,6 +8,7 @@ import "./styles.css";
 const router = getRouter();
 router.update({
   history: createHashHistory(),
+  context: router.options.context,
 });
 
 const rootElement = document.getElementById("root");

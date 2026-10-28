@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 
 export const Route = createFileRoute("/commitments")({
   head: () => ({
@@ -156,6 +157,13 @@ function Commitments() {
                 >
                   <Check className="h-4 w-4" />
                 </button>
+                <AlertDialog>
+                  <AlertDialogTrigger asChild><Button variant="ghost" size="icon" aria-label={`Delete split with ${s.person}`} className="shrink-0 text-muted-foreground hover:text-destructive"><Trash2 /></Button></AlertDialogTrigger>
+                  <AlertDialogContent className="max-w-[92vw] sm:max-w-md">
+                    <AlertDialogHeader><AlertDialogTitle>Delete split with {s.person}?</AlertDialogTitle><AlertDialogDescription>This removes the {money(s.amount)} split. The original expense will not be deleted.</AlertDialogDescription></AlertDialogHeader>
+                    <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => { f.deleteSplit(s.id); haptic(8); toast.success('Split deleted'); }}>Delete split</AlertDialogAction></AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               </div>
             ))}
           </Card>

@@ -4,6 +4,8 @@ import { Home, List, PieChart, Repeat, Settings, Plus, WifiOff, Wallet } from "l
 import { useFinance, haptic } from "@/lib/finance/store";
 import { LockScreen } from "./LockScreen";
 import { ExpenseForm } from "./ExpenseForm";
+import { ExpenseDetail } from "./ExpenseDetail";
+import { ProfileSetup } from "./ProfileSetup";
 import { cn } from "@/lib/utils";
 
 const NAV = [
@@ -25,7 +27,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  if (f.locked) return <LockScreen />;
+  if (!f.setupCompleted || f.creatingProfile) return <ProfileSetup />;
+  if (f.locked) return <LockScreen key={f.profileId} />;
 
   return (
     <div className="relative mx-auto min-h-screen max-w-md overflow-x-hidden bg-background pb-28">
@@ -36,6 +39,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       )}
       {children}
       <ExpenseForm />
+      <ExpenseDetail />
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 mx-auto max-w-md border-t bg-card/90 px-2 pt-2 backdrop-blur-xl pb-safe">
         <div className="relative grid grid-cols-5">
           {NAV.map((n) => {
