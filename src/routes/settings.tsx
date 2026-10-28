@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useFinance, haptic, type Theme } from "@/lib/finance/store";
+import { registerBiometric } from "@/lib/finance/biometrics";
 import { CATEGORIES, CURRENCIES, sortByDateDesc } from "@/lib/finance/data";
 import { Card, PageHeader } from "@/components/finance/ui";
 import { ConnectSheetModal } from "@/components/finance/ConnectSheetModal";
@@ -200,7 +201,26 @@ function Settings() {
         <Row
           label="Biometric unlock"
           hint="Fingerprint or face on the lock screen"
-          control={<Switch checked={f.biometric} onCheckedChange={(v) => f.set({ biometric: v })} aria-label="Biometric unlock" />}
+          control={
+            <Switch
+              checked={f.biometric}
+              onCheckedChange={async (v) => {
+                if (v) {
+                  try {
+                    await registerBiometric(f.userName, f.email);
+                    f.syncProfile({ biometric: true });
+                    toast.success("Biometric unlock enabled");
+                  } catch (err: unknown) {
+                    toast.error(err instanceof Error ? err.message : "Failed to enable biometrics");
+                  }
+                } else {
+                  f.syncProfile({ biometric: false });
+                  toast("Biometric unlock disabled");
+                }
+              }}
+              aria-label="Biometric unlock"
+            />
+          }
         />
         <Button variant="outline" className="w-full" onClick={() => { haptic(8); f.lock(); toast("Locked"); }}>
           <Lock className="h-4 w-4" /> Lock now

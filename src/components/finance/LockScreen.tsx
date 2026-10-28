@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Delete, Fingerprint, ScanFace, ShieldCheck, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { useFinance, haptic } from "@/lib/finance/store";
+import { authenticateBiometric } from "@/lib/finance/biometrics";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -29,13 +30,30 @@ export function LockScreen() {
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t); }, []);
 
   const biometric = async () => {
-    if (lockedFor > 0) return;
+    if (lockedFor > 0 || scanning) return;
     setScanning(true); haptic(15);
-    await new Promise((r) => setTimeout(r, 1100));
-    setScanning(false); haptic([10, 40, 10]);
-    f.unlock(); toast.success("Unlocked");
+    try {
+      const ok = await authenticateBiometric(f.email);
+      if (ok) {
+        haptic([10, 40, 10]);
+        f.unlock();
+        toast.success("Unlocked with biometrics");
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Biometric authentication failed";
+      setError(msg);
+      haptic([40, 60, 40]);
+    } finally {
+      setScanning(false);
+    }
   };
 
+  useEffect(() => {
+    if (f.biometric && mode === "unlock" && lockedFor === 0 && !autoPrompted.current) {
+      autoPrompted.current = true;
+      biometric();
+    }
+  }, [f.biometric, mode, lockedFor]);
 
   const fail = (msg: string) => { setError(msg); setShake(true); haptic([40, 60, 40]); setTimeout(() => { setShake(false); setPin(""); }, 420); };
 
@@ -87,7 +105,7 @@ export function LockScreen() {
           <div className="mt-4 grid w-full max-w-xs grid-cols-3 gap-3">
             {keypad.map((k) => <Key key={k} onClick={() => press(k)} disabled={lockedFor > 0}>{k}</Key>)}
             {mode === "unlock" && f.biometric ? (
-              <Key onClick={biometric} label="Use biometrics" disabled={lockedFor > 0}>
+              <Key onClick={biometric} label="Use biometrics" disabled={lockedFor > 0 || scanning}>
                 {scanning ? <ScanFace className="h-7 w-7 animate-pulse text-primary" /> : <Fingerprint className="h-7 w-7 text-primary" />}
               </Key>
             ) : <span />}
@@ -97,7 +115,7 @@ export function LockScreen() {
           {mode === "unlock" && (
             <button className="mt-8 text-sm font-semibold text-primary" onClick={() => setMode("forgot-email")}>Forgot PIN?</button>
           )}
-          {scanning && <p className="mt-4 text-sm text-muted-foreground">Scanning…</p>}
+          {scanning && <p className="mt-4 text-sm text-muted-foreground">Verifying biometrics…</p>}
           {mode === 'unlock' && <div className="mt-4 w-full space-y-3">
             {f.passwordHash && <form className="space-y-2" onSubmit={async event => {
               event.preventDefault(); setPasswordBusy(true);
@@ -106,7 +124,7 @@ export function LockScreen() {
               finally { setPasswordBusy(false); }
             }}><Input type="password" autoComplete="current-password" aria-label="Profile password" placeholder="Or enter your password" value={password} onChange={event => setPassword(event.target.value)} /><Button variant="secondary" className="w-full" disabled={!password || passwordBusy || lockedFor > 0}>{passwordBusy ? 'Checking…' : 'Sign in with password'}</Button></form>}
             <ProfileSwitcher />
-            <p className="text-xs text-muted-foreground">Local demo sign-in{f.biometric ? ' · Biometrics are simulated' : ''}</p>
+            <p className="text-xs text-muted-foreground">Local sign-in{f.biometric ? ' · Biometrics enabled' : ''}</p>
           </div>}
         </>
       ) : mode === "forgot-email" ? (
