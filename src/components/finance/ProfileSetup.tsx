@@ -83,7 +83,7 @@ export function ProfileSetup() {
         </>}
         {step === 2 && <>
           <div className="space-y-2"><Label>Appearance</Label><Select value={values.theme} onValueChange={theme => { if (theme === 'dark' || theme === 'light' || theme === 'system') update({ theme }); }}><SelectTrigger aria-label="Setup appearance"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="dark">Dark</SelectItem><SelectItem value="light">Light</SelectItem><SelectItem value="system">System</SelectItem></SelectContent></Select></div>
-          <div className="space-y-2"><Label htmlFor="setup-sheet">Sheet name (optional)</Label><Input id="setup-sheet" placeholder="My monthly expenses" value={values.sheetName} onChange={e => update({ sheetName: e.target.value })} /><p className="text-xs text-muted-foreground">You can connect your Google Sheet in Settings anytime.</p></div>
+          <div className="space-y-2"><Label htmlFor="setup-sheet">Sheet name (optional)</Label><Input id="setup-sheet" placeholder="My monthly expenses" value={values.sheetName} onChange={e => update({ sheetName: e.target.value })} /><p className="text-xs text-muted-foreground">Just a label for your records — all data stays on this device.</p></div>
           <div className="border-y py-4"><p className="font-semibold">{values.name}</p><p className="break-all text-sm text-muted-foreground">{values.email}</p><p className="mt-2 text-xs text-muted-foreground">{values.currency} · Clean slate · PIN enabled</p></div>
         </>}
       </div>
