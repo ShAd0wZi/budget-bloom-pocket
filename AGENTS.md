@@ -12,3 +12,4 @@
 - FinanceProvider owns browser-local profile snapshots, keeps their financial data isolated, and gates first-use setup before the lock screen so profile changes cannot expose another profile's open forms.
 - Password checks use browser Web Crypto digests with per-profile salts; they are demo locks, not real authentication or encrypted storage.
 - Expense detail and profile setup are shared shell views rather than separate routes so they work from every transaction list and preserve the underlying page.
+- The app makes zero network calls: `src/lib/finance/api.ts` and ConnectSheetModal were removed, and "Sync now" is a simulated local sync (marks expenses synced, sets lastSync). Never reintroduce fetch-based sheet/backend sync.
