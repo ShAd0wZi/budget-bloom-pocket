@@ -3,12 +3,10 @@ import { useMemo, useState } from "react";
 import { format } from "date-fns";
 import {
   ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, CloudUpload,
-  FileSpreadsheet, Repeat, Wallet,
+  Repeat, Wallet,
 } from "lucide-react";
 import { useFinance, haptic } from "@/lib/finance/store";
 import { sortByDateDesc, getCategory, advanceDue } from "@/lib/finance/data";
-import { Bar, Card, CategoryIcon, PageHeader, useMoney } from "@/components/finance/ui";
-import { ConnectSheetModal } from "@/components/finance/ConnectSheetModal";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
