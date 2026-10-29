@@ -228,15 +228,6 @@ function Settings() {
       {/* data */}
       <Section icon={<CloudUpload className="h-5 w-5 text-primary" />} title="Data & sync">
         <Row
-          label="Google Sheet"
-          hint={f.sheetConnected ? `Connected · ${f.sheetName || "Google Sheet"}` : "Connect Code.gs Web App URL"}
-          control={
-            <Button variant="outline" size="sm" onClick={() => setSheetOpen(true)}>
-              <FileSpreadsheet className="h-4 w-4" />{f.sheetConnected ? "Manage" : "Connect"}
-            </Button>
-          }
-        />
-        <Row
           label="Last sync"
           hint={f.lastSync ? format(new Date(f.lastSync), "MMM d, yyyy · h:mm a") : "Never"}
           control={
@@ -270,11 +261,9 @@ function Settings() {
           </AlertDialogContent>
         </AlertDialog>
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Fingerprint className="h-3.5 w-3.5" /> Local offline storage + Google Sheets Apps Script sync.
+          <Fingerprint className="h-3.5 w-3.5" /> Everything is saved locally on this device — no account needed.
         </p>
       </Section>
-
-      <ConnectSheetModal open={sheetOpen} onOpenChange={setSheetOpen} />
     </div>
   );
 }
