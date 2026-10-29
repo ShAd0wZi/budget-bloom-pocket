@@ -181,10 +181,8 @@ function Home() {
       </div>
 
       <div className="mt-6 flex items-center justify-center gap-1.5 pb-2 text-xs text-muted-foreground">
-        <Repeat className="h-3.5 w-3.5" /> Synchronized with Google Sheets backend
+        <Repeat className="h-3.5 w-3.5" /> All data stays on this device
       </div>
-
-      <ConnectSheetModal open={sheetOpen} onOpenChange={setSheetOpen} />
     </div>
   );
 }
