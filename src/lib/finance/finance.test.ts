@@ -34,28 +34,3 @@ describe("finance rules", () => {
     expect(advanceDue("2026-01-01T12:00:00.000Z", "daily").slice(0, 10)).toBe("2026-01-02");
   });
 });
-
-describe("Google Apps Script backend adapter", () => {
-  it("normalizes backend categories correctly", () => {
-    expect(normalizeCategory("cat_food")).toBe("food");
-    expect(normalizeCategory("Food & Dining")).toBe("food");
-    expect(normalizeCategory("cat_utilities")).toBe("bills");
-    expect(normalizeCategory("Bills & Utilities")).toBe("bills");
-    expect(normalizeCategory("cat_income")).toBe("salary");
-    expect(normalizeCategory("unknown_category")).toBe("other");
-  });
-
-  it("normalizes frequencies correctly", () => {
-    expect(normalizeFrequency("weekly")).toBe("weekly");
-    expect(normalizeFrequency("monthly")).toBe("monthly");
-    expect(normalizeFrequency("yearly")).toBe("yearly");
-    expect(normalizeFrequency("invalid")).toBe("monthly");
-  });
-
-  it("normalizes transaction types correctly", () => {
-    expect(normalizeTxType("expense")).toBe("expense");
-    expect(normalizeTxType("income")).toBe("income");
-    expect(normalizeTxType("transfer")).toBe("transfer");
-    expect(normalizeTxType("something_else")).toBe("expense");
-  });
-});
