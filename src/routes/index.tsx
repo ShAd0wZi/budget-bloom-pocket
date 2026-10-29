@@ -3,12 +3,11 @@ import { useMemo, useState } from "react";
 import { format } from "date-fns";
 import {
   ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, CloudUpload,
-  FileSpreadsheet, Repeat, Wallet,
+  Repeat, Wallet,
 } from "lucide-react";
 import { useFinance, haptic } from "@/lib/finance/store";
 import { sortByDateDesc, getCategory, advanceDue } from "@/lib/finance/data";
 import { Bar, Card, CategoryIcon, PageHeader, useMoney } from "@/components/finance/ui";
-import { ConnectSheetModal } from "@/components/finance/ConnectSheetModal";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -29,7 +28,6 @@ function Home() {
   const f = useFinance();
   const { toBase, money } = useMoney();
   const [month, setMonth] = useState(() => new Date());
-  const [sheetOpen, setSheetOpen] = useState(false);
 
   const stats = useMemo(() => {
     const y = month.getFullYear(), m = month.getMonth();
@@ -111,30 +109,18 @@ function Home() {
       </div>
 
       {/* quick actions */}
-      <div className="mt-5 grid grid-cols-2 gap-3 px-5">
+      <div className="mt-5 px-5">
         <button
           onClick={() => { haptic(8); void f.sync(); }}
           disabled={f.syncing}
-          className="flex items-center gap-3 rounded-3xl border bg-card p-4 text-left shadow-card transition active:scale-95 disabled:opacity-60"
+          className="flex w-full items-center gap-3 rounded-3xl border bg-card p-4 text-left shadow-card transition active:scale-95 disabled:opacity-60"
         >
           <span className="grid h-10 w-10 place-items-center rounded-2xl bg-primary/10 text-primary">
             <CloudUpload className={cn("h-5 w-5", f.syncing && "animate-bounce")} />
           </span>
           <span>
             <span className="block text-sm font-semibold">{f.syncing ? "Syncing…" : "Sync now"}</span>
-            <span className="block text-xs text-muted-foreground">{f.lastSync ? `Last ${format(new Date(f.lastSync), "MMM d, h:mm a")}` : "Never synced"}</span>
-          </span>
-        </button>
-        <button
-          onClick={() => { haptic(8); setSheetOpen(true); }}
-          className="flex items-center gap-3 rounded-3xl border bg-card p-4 text-left shadow-card transition active:scale-95"
-        >
-          <span className="grid h-10 w-10 place-items-center rounded-2xl bg-success/10 text-success">
-            <FileSpreadsheet className="h-5 w-5" />
-          </span>
-          <span>
-            <span className="block text-sm font-semibold">{f.sheetConnected ? "Sheet linked" : "Google Sheet"}</span>
-            <span className="block text-xs text-muted-foreground">{f.sheetConnected ? (f.sheetName || "Connected") : "Connect Sheet"}</span>
+            <span className="block text-xs text-muted-foreground">{f.lastSync ? `Last ${format(new Date(f.lastSync), "MMM d, h:mm a")}` : "Demo sync — saves everything on this device"}</span>
           </span>
         </button>
       </div>
@@ -195,10 +181,8 @@ function Home() {
       </div>
 
       <div className="mt-6 flex items-center justify-center gap-1.5 pb-2 text-xs text-muted-foreground">
-        <Repeat className="h-3.5 w-3.5" /> Synchronized with Google Sheets backend
+        <Repeat className="h-3.5 w-3.5" /> All data stays on this device
       </div>
-
-      <ConnectSheetModal open={sheetOpen} onOpenChange={setSheetOpen} />
     </div>
   );
 }

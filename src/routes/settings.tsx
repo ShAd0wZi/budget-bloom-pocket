@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { format } from "date-fns";
 import {
-  Bell, CloudUpload, Download, FileSpreadsheet, Fingerprint, KeyRound,
+  Bell, CloudUpload, Download, Fingerprint, KeyRound,
   Lock, Moon, Palette, ShieldCheck, Sun, SunMoon, Trash2, User,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -10,7 +10,6 @@ import { useFinance, haptic, type Theme } from "@/lib/finance/store";
 import { registerBiometric } from "@/lib/finance/biometrics";
 import { CATEGORIES, CURRENCIES, sortByDateDesc } from "@/lib/finance/data";
 import { Card, PageHeader } from "@/components/finance/ui";
-import { ConnectSheetModal } from "@/components/finance/ConnectSheetModal";
 import { ProfileSwitcher } from "@/components/finance/ProfileSwitcher";
 import { exportCSV } from "./expenses";
 import { Button } from "@/components/ui/button";
@@ -61,7 +60,6 @@ function Row({ label, hint, control }: { label: string; hint?: string; control: 
 
 function Settings() {
   const f = useFinance();
-  const [sheetOpen, setSheetOpen] = useState(false);
   const [pinDraft, setPinDraft] = useState("");
   const monthKey = format(new Date(), "yyyy-MM");
   const budgets = f.budgets[monthKey] ?? {};
@@ -230,15 +228,6 @@ function Settings() {
       {/* data */}
       <Section icon={<CloudUpload className="h-5 w-5 text-primary" />} title="Data & sync">
         <Row
-          label="Google Sheet"
-          hint={f.sheetConnected ? `Connected · ${f.sheetName || "Google Sheet"}` : "Connect Code.gs Web App URL"}
-          control={
-            <Button variant="outline" size="sm" onClick={() => setSheetOpen(true)}>
-              <FileSpreadsheet className="h-4 w-4" />{f.sheetConnected ? "Manage" : "Connect"}
-            </Button>
-          }
-        />
-        <Row
           label="Last sync"
           hint={f.lastSync ? format(new Date(f.lastSync), "MMM d, yyyy · h:mm a") : "Never"}
           control={
@@ -272,11 +261,9 @@ function Settings() {
           </AlertDialogContent>
         </AlertDialog>
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Fingerprint className="h-3.5 w-3.5" /> Local offline storage + Google Sheets Apps Script sync.
+          <Fingerprint className="h-3.5 w-3.5" /> Everything is saved locally on this device — no account needed.
         </p>
       </Section>
-
-      <ConnectSheetModal open={sheetOpen} onOpenChange={setSheetOpen} />
     </div>
   );
 }

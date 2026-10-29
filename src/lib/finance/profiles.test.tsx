@@ -51,19 +51,16 @@ describe('local profiles', () => {
     expect(hook.result.current.expenses.some(e => e.id === 'e9')).toBe(true);
   });
 
-  it('preserves backendUrl when set is called and starts with empty data', async () => {
+  it('simulates sync locally without any network request', async () => {
+    const fetchSpy = vi.fn(() => { throw new Error('network disabled'); });
+    vi.stubGlobal('fetch', fetchSpy);
     const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
-    await act(async () => hook.result.current.completeSetup(setup));
-    expect(hook.result.current.expenses).toEqual([]);
-    expect(hook.result.current.subscriptions).toEqual([]);
-    expect(hook.result.current.splits).toEqual([]);
-
-    act(() => hook.result.current.set({ backendUrl: 'https://script.google.com/macros/s/test/exec' }));
-    expect(hook.result.current.backendUrl).toBe('https://script.google.com/macros/s/test/exec');
-
-    act(() => hook.result.current.set({ userName: 'Taylor Updated' }));
-    expect(hook.result.current.backendUrl).toBe('https://script.google.com/macros/s/test/exec');
-    expect(hook.result.current.userName).toBe('Taylor Updated');
+    await act(async () => hook.result.current.completeSetup({ ...setup, demoData: true }));
+    act(() => hook.result.current.saveExpense({ title: 'Latte', note: '', amount: 5, currency: 'USD', category: 'food', date: new Date().toISOString(), type: 'expense', paymentMethod: 'Card' }));
+    await act(async () => hook.result.current.sync());
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(hook.result.current.expenses.every(e => e.synced)).toBe(true);
+    expect(hook.result.current.lastSync).toBeTruthy();
   });
   it('accepts the local password and rejects a different password', async () => {
     const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
