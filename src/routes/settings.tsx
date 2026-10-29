@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { format } from "date-fns";
 import {
-  Bell, CloudUpload, Download, FileSpreadsheet, Fingerprint, KeyRound,
+  Bell, CloudUpload, Download, Fingerprint, KeyRound,
   Lock, Moon, Palette, ShieldCheck, Sun, SunMoon, Trash2, User,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -10,7 +10,6 @@ import { useFinance, haptic, type Theme } from "@/lib/finance/store";
 import { registerBiometric } from "@/lib/finance/biometrics";
 import { CATEGORIES, CURRENCIES, sortByDateDesc } from "@/lib/finance/data";
 import { Card, PageHeader } from "@/components/finance/ui";
-import { ConnectSheetModal } from "@/components/finance/ConnectSheetModal";
 import { ProfileSwitcher } from "@/components/finance/ProfileSwitcher";
 import { exportCSV } from "./expenses";
 import { Button } from "@/components/ui/button";
@@ -61,7 +60,6 @@ function Row({ label, hint, control }: { label: string; hint?: string; control: 
 
 function Settings() {
   const f = useFinance();
-  const [sheetOpen, setSheetOpen] = useState(false);
   const [pinDraft, setPinDraft] = useState("");
   const monthKey = format(new Date(), "yyyy-MM");
   const budgets = f.budgets[monthKey] ?? {};
