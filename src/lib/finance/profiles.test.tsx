@@ -62,14 +62,6 @@ describe('local profiles', () => {
     expect(hook.result.current.expenses.every(e => e.synced)).toBe(true);
     expect(hook.result.current.lastSync).toBeTruthy();
   });
-
-    act(() => hook.result.current.set({ backendUrl: 'https://script.google.com/macros/s/test/exec' }));
-    expect(hook.result.current.backendUrl).toBe('https://script.google.com/macros/s/test/exec');
-
-    act(() => hook.result.current.set({ userName: 'Taylor Updated' }));
-    expect(hook.result.current.backendUrl).toBe('https://script.google.com/macros/s/test/exec');
-    expect(hook.result.current.userName).toBe('Taylor Updated');
-  });
   it('accepts the local password and rejects a different password', async () => {
     const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
     await act(async () => hook.result.current.completeSetup({ ...setup, password: 'test-only-password' }));
