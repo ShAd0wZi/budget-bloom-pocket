@@ -109,30 +109,18 @@ function Home() {
       </div>
 
       {/* quick actions */}
-      <div className="mt-5 grid grid-cols-2 gap-3 px-5">
+      <div className="mt-5 px-5">
         <button
           onClick={() => { haptic(8); void f.sync(); }}
           disabled={f.syncing}
-          className="flex items-center gap-3 rounded-3xl border bg-card p-4 text-left shadow-card transition active:scale-95 disabled:opacity-60"
+          className="flex w-full items-center gap-3 rounded-3xl border bg-card p-4 text-left shadow-card transition active:scale-95 disabled:opacity-60"
         >
           <span className="grid h-10 w-10 place-items-center rounded-2xl bg-primary/10 text-primary">
             <CloudUpload className={cn("h-5 w-5", f.syncing && "animate-bounce")} />
           </span>
           <span>
             <span className="block text-sm font-semibold">{f.syncing ? "Syncing…" : "Sync now"}</span>
-            <span className="block text-xs text-muted-foreground">{f.lastSync ? `Last ${format(new Date(f.lastSync), "MMM d, h:mm a")}` : "Never synced"}</span>
-          </span>
-        </button>
-        <button
-          onClick={() => { haptic(8); setSheetOpen(true); }}
-          className="flex items-center gap-3 rounded-3xl border bg-card p-4 text-left shadow-card transition active:scale-95"
-        >
-          <span className="grid h-10 w-10 place-items-center rounded-2xl bg-success/10 text-success">
-            <FileSpreadsheet className="h-5 w-5" />
-          </span>
-          <span>
-            <span className="block text-sm font-semibold">{f.sheetConnected ? "Sheet linked" : "Google Sheet"}</span>
-            <span className="block text-xs text-muted-foreground">{f.sheetConnected ? (f.sheetName || "Connected") : "Connect Sheet"}</span>
+            <span className="block text-xs text-muted-foreground">{f.lastSync ? `Last ${format(new Date(f.lastSync), "MMM d, h:mm a")}` : "Demo sync — saves everything on this device"}</span>
           </span>
         </button>
       </div>
