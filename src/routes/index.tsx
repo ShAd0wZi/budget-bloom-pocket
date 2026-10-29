@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useFinance, haptic } from "@/lib/finance/store";
 import { sortByDateDesc, getCategory, advanceDue } from "@/lib/finance/data";
+import { Bar, Card, CategoryIcon, PageHeader, useMoney } from "@/components/finance/ui";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -27,7 +28,6 @@ function Home() {
   const f = useFinance();
   const { toBase, money } = useMoney();
   const [month, setMonth] = useState(() => new Date());
-  const [sheetOpen, setSheetOpen] = useState(false);
 
   const stats = useMemo(() => {
     const y = month.getFullYear(), m = month.getMonth();
