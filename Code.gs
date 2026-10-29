@@ -24,11 +24,11 @@
  * - init_database: Creates all 6 sheets, headers, styling, & default categories
  * - get_all_data: Returns expenses, budgets, recurring, splits, categories, user
  * - get_expenses, add_expense, update_expense, delete_expense, batch_sync_expenses
- * - get_budgets, save_budget
+ * - get_budgets, save_budget, delete_budget
  * - get_recurring, save_recurring, delete_recurring
  * - get_splits, save_split, settle_split, delete_split
- * - get_categories, save_category
- * - sync_user
+ * - get_categories, save_category, delete_category
+ * - get_user, sync_user
  * - migrateOldExpenses: One-click legacy sheet migration
  * ===================================================================
  */
@@ -114,6 +114,10 @@ function doGet(e) {
         result = { success: true, data: getAllCategories(userId) };
         break;
 
+      case "get_user":
+        result = { success: true, data: getUser(userId) };
+        break;
+
       default:
         result = { success: false, error: "Unknown GET action: " + action };
     }
@@ -144,6 +148,10 @@ function doPost(e) {
       body = e.parameter;
     }
 
+    if (typeof body !== "object" || body === null) {
+      body = {};
+    }
+
     var action = body.action || (e && e.parameter && e.parameter.action) || "ping";
     var userId = body.user_id || body.userId || (e && e.parameter && (e.parameter.user_id || e.parameter.userId)) || "default_user";
     body.user_id = userId;
@@ -158,6 +166,43 @@ function doPost(e) {
       case "init_database":
         initDatabase();
         result = { success: true, message: "Database initialized with all 6 sheets and default categories!" };
+        break;
+
+      case "get_all_data":
+        result = {
+          success: true,
+          user: getUser(userId),
+          expenses: getRows(SHEETS.EXPENSES, userId),
+          budgets: getRows(SHEETS.BUDGETS, userId),
+          recurring: getRows(SHEETS.RECURRING, userId),
+          splits: getRows(SHEETS.SPLITS, userId),
+          categories: getAllCategories(userId),
+          timestamp: new Date().toISOString()
+        };
+        break;
+
+      case "get_expenses":
+        result = { success: true, data: getRows(SHEETS.EXPENSES, userId) };
+        break;
+
+      case "get_budgets":
+        result = { success: true, data: getRows(SHEETS.BUDGETS, userId) };
+        break;
+
+      case "get_recurring":
+        result = { success: true, data: getRows(SHEETS.RECURRING, userId) };
+        break;
+
+      case "get_splits":
+        result = { success: true, data: getRows(SHEETS.SPLITS, userId) };
+        break;
+
+      case "get_categories":
+        result = { success: true, data: getAllCategories(userId) };
+        break;
+
+      case "get_user":
+        result = { success: true, data: getUser(userId) };
         break;
 
       case "sync_user":
@@ -186,6 +231,10 @@ function doPost(e) {
         result = saveBudget(body);
         break;
 
+      case "delete_budget":
+        result = deleteRowById(SHEETS.BUDGETS, body.id, userId);
+        break;
+
       // Recurring
       case "save_recurring":
         result = saveRecurring(body);
@@ -211,6 +260,10 @@ function doPost(e) {
       // Categories
       case "save_category":
         result = saveCategory(body);
+        break;
+
+      case "delete_category":
+        result = deleteRowById(SHEETS.CATEGORIES, body.id, userId);
         break;
 
       default:
@@ -282,21 +335,23 @@ function initDatabase() {
       headerRange.setHorizontalAlignment("center");
       sheet.setFrozenRows(1);
     } else {
-      // Check if existing sheet lacks any new headers (like "title" or "monthly_budget")
-      var existingHeaders = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(function(h) {
-        return String(h).trim().toLowerCase();
-      });
-      schema.headers.forEach(function(h) {
-        if (existingHeaders.indexOf(h.toLowerCase()) === -1) {
-          var nextCol = sheet.getLastColumn() + 1;
-          var cell = sheet.getRange(1, nextCol);
-          cell.setValue(h);
-          cell.setBackground("#1E293B");
-          cell.setFontColor("#FFFFFF");
-          cell.setFontWeight("bold");
-          cell.setHorizontalAlignment("center");
-        }
-      });
+      var lastCol = sheet.getLastColumn();
+      if (lastCol > 0) {
+        var existingHeaders = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function(h) {
+          return String(h).trim().toLowerCase();
+        });
+        schema.headers.forEach(function(h) {
+          if (existingHeaders.indexOf(h.toLowerCase()) === -1) {
+            var nextCol = sheet.getLastColumn() + 1;
+            var cell = sheet.getRange(1, nextCol);
+            cell.setValue(h);
+            cell.setBackground("#1E293B");
+            cell.setFontColor("#FFFFFF");
+            cell.setFontWeight("bold");
+            cell.setHorizontalAlignment("center");
+          }
+        });
+      }
     }
   });
 
@@ -348,10 +403,10 @@ function getRows(sheetName, userId) {
     if (userId && userId !== "all") {
       if (userIdIndex !== -1) {
         var rowUser = row[userIdIndex];
-        matchesUser = (rowUser === userId || rowUser === "system" || !rowUser);
+        matchesUser = (String(rowUser) === String(userId) || rowUser === "system" || !rowUser);
       } else if (payerIdIndex !== -1) {
         var rowPayer = row[payerIdIndex];
-        matchesUser = (rowPayer === userId || !rowPayer);
+        matchesUser = (String(rowPayer) === String(userId) || !rowPayer);
       }
     }
 
@@ -363,7 +418,9 @@ function getRows(sheetName, userId) {
         var val = row[h];
 
         if (val instanceof Date) {
-          if (key === "date" || key === "month") {
+          if (key === "month") {
+            val = Utilities.formatDate(val, Session.getScriptTimeZone() || "GMT", "yyyy-MM");
+          } else if (key === "date") {
             val = Utilities.formatDate(val, Session.getScriptTimeZone() || "GMT", "yyyy-MM-dd");
           } else {
             val = val.toISOString();
@@ -400,6 +457,7 @@ function getRows(sheetName, userId) {
           obj.created_at = obj.date ? String(obj.date) : new Date().toISOString();
         }
         obj.amount = Number(obj.amount) || 0;
+        obj.synced = true;
       }
 
       // Normalization for splits:
@@ -408,6 +466,7 @@ function getRows(sheetName, userId) {
         obj.amount = Number(obj.amount_owed !== undefined ? obj.amount_owed : obj.amount) || 0;
         obj.expenseId = obj.expense_id || obj.expenseId || undefined;
         obj.settled = (obj.settled === true || String(obj.settled).toLowerCase() === "true");
+        obj.note = obj.note || "";
       }
 
       // Normalization for recurring:
@@ -441,7 +500,7 @@ function getUser(userId) {
 
   for (var i = 1; i < data.length; i++) {
     var row = data[i];
-    if (row[idIndex] === userId || (!row[idIndex] && userId === "default_user")) {
+    if (String(row[idIndex]) === String(userId) || (!row[idIndex] && userId === "default_user")) {
       var user = {};
       for (var h = 0; h < headers.length; h++) {
         user[headers[h]] = row[h];
@@ -470,8 +529,8 @@ function getAllCategories(userId) {
 
   for (var i = 1; i < data.length; i++) {
     var row = data[i];
-    var rowUser = userIndex !== -1 ? row[userIndex] : "system";
-    if (rowUser === "system" || rowUser === userId) {
+    var rowUser = userIndex !== -1 ? String(row[userIndex]) : "system";
+    if (rowUser === "system" || rowUser === String(userId)) {
       var obj = {};
       for (var h = 0; h < headers.length; h++) {
         obj[headers[h]] = row[h];
@@ -496,6 +555,21 @@ function addExpense(data) {
 
   var id = data.id || Utilities.getUuid();
   var userId = data.user_id || data.userId || "default_user";
+
+  // Check if expense with this ID already exists -> update it
+  var existingRows = sheet.getDataRange().getValues();
+  if (existingRows.length > 1) {
+    var existingHeaders = existingRows[0].map(function(h) { return String(h).trim().toLowerCase().replace(/\s+/g, '_'); });
+    var idCol = existingHeaders.indexOf("id");
+    if (idCol !== -1) {
+      for (var i = 1; i < existingRows.length; i++) {
+        if (String(existingRows[i][idCol]) === String(id)) {
+          return updateExpense(data);
+        }
+      }
+    }
+  }
+
   var date = data.date || Utilities.formatDate(new Date(), Session.getScriptTimeZone() || "GMT", "yyyy-MM-dd");
   var title = data.title || data.note || data.description || "Expense";
   var amount = Number(data.amount) || 0;
@@ -507,7 +581,14 @@ function addExpense(data) {
   var receiptUrl = data.receipt_url || data.receiptUrl || data.receipt || "";
   var createdAt = data.created_at || data.createdAt || new Date().toISOString();
 
-  var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(function(h) {
+  var lastCol = sheet.getLastColumn();
+  if (lastCol === 0) {
+    initDatabase();
+    sheet = ss.getSheetByName(SHEETS.EXPENSES);
+    lastCol = sheet.getLastColumn();
+  }
+
+  var headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function(h) {
     return String(h).trim().toLowerCase().replace(/\s+/g, '_');
   });
 
@@ -563,7 +644,7 @@ function updateExpense(data) {
   var idIndex = headers.indexOf("id");
 
   for (var i = 1; i < rows.length; i++) {
-    if (rows[i][idIndex] === data.id) {
+    if (String(rows[i][idIndex]) === String(data.id)) {
       var rowNum = i + 1;
       var setCol = function(key, val) {
         var idx = headers.indexOf(key);
@@ -572,8 +653,10 @@ function updateExpense(data) {
         }
       };
 
+      var titleVal = data.title !== undefined ? data.title : (data.note || data.description);
+
       setCol("date", data.date);
-      setCol("title", data.title);
+      setCol("title", titleVal);
       if (data.amount !== undefined) setCol("amount", Number(data.amount));
       setCol("currency", data.currency);
       setCol("category", data.category);
@@ -604,8 +687,8 @@ function deleteRowById(sheetName, id, userId) {
   var userIndex = headers.indexOf("user_id") !== -1 ? headers.indexOf("user_id") : headers.indexOf("payer_id");
 
   for (var i = 1; i < rows.length; i++) {
-    if (rows[i][idIndex] === id) {
-      if (userIndex !== -1 && userId && rows[i][userIndex] !== userId && userId !== "all" && rows[i][userIndex] !== "default_user") {
+    if (String(rows[i][idIndex]) === String(id)) {
+      if (userIndex !== -1 && userId && String(rows[i][userIndex]) !== String(userId) && userId !== "all" && String(rows[i][userIndex]) !== "default_user" && String(rows[i][userIndex]) !== "system") {
         return { success: false, error: "Unauthorized to delete this record" };
       }
       sheet.deleteRow(i + 1);
@@ -624,7 +707,7 @@ function batchSyncExpenses(items, userId) {
   items.forEach(function(item) {
     item.user_id = item.user_id || item.userId || userId;
     try {
-      if (item._deleted) {
+      if (item._deleted || item.deleted) {
         deleteRowById(SHEETS.EXPENSES, item.id, userId);
       } else {
         var res = updateExpense(item);
@@ -674,14 +757,27 @@ function saveSingleBudget(sheet, data) {
   var userIndex = headers.indexOf("user_id");
 
   var userId = data.user_id || data.userId || "default_user";
-  var month = String(data.month);
+  var month = String(data.month || "").trim();
+  if (month.length > 7 && month.indexOf("-") === 4) {
+    month = month.substring(0, 7);
+  }
   var category = String(data.category);
   var limitAmount = Number(data.limit_amount !== undefined ? data.limit_amount : data.limit) || 0;
   var currency = data.currency || "USD";
   var id = data.id || Utilities.getUuid();
 
   for (var i = 1; i < rows.length; i++) {
-    if (rows[i][userIndex] === userId && rows[i][catIndex] === category && rows[i][monthIndex] === month) {
+    var rowMonth = rows[i][monthIndex];
+    if (rowMonth instanceof Date) {
+      rowMonth = Utilities.formatDate(rowMonth, Session.getScriptTimeZone() || "GMT", "yyyy-MM");
+    } else {
+      rowMonth = String(rowMonth).trim();
+      if (rowMonth.length > 7 && rowMonth.indexOf("-") === 4) {
+        rowMonth = rowMonth.substring(0, 7);
+      }
+    }
+
+    if (String(rows[i][userIndex]) === String(userId) && String(rows[i][catIndex]) === category && rowMonth === month) {
       var rowNum = i + 1;
       sheet.getRange(rowNum, headers.indexOf("limit_amount") + 1).setValue(limitAmount);
       sheet.getRange(rowNum, headers.indexOf("currency") + 1).setValue(currency);
@@ -719,7 +815,7 @@ function saveRecurring(data) {
   var idIndex = headers.indexOf("id");
 
   for (var i = 1; i < rows.length; i++) {
-    if (rows[i][idIndex] === id) {
+    if (String(rows[i][idIndex]) === String(id)) {
       var rowNum = i + 1;
       sheet.getRange(rowNum, headers.indexOf("name") + 1).setValue(name);
       sheet.getRange(rowNum, headers.indexOf("amount") + 1).setValue(amount);
@@ -760,7 +856,7 @@ function saveSplit(data) {
   var idIndex = headers.indexOf("id");
 
   for (var i = 1; i < rows.length; i++) {
-    if (rows[i][idIndex] === id) {
+    if (String(rows[i][idIndex]) === String(id)) {
       var rowNum = i + 1;
       sheet.getRange(rowNum, headers.indexOf("participant_name") + 1).setValue(participantName);
       sheet.getRange(rowNum, headers.indexOf("amount_owed") + 1).setValue(amountOwed);
@@ -788,7 +884,7 @@ function settleSplit(id, settled, userId) {
   var idIndex = headers.indexOf("id");
 
   for (var i = 1; i < rows.length; i++) {
-    if (rows[i][idIndex] === id) {
+    if (String(rows[i][idIndex]) === String(id)) {
       sheet.getRange(i + 1, headers.indexOf("settled") + 1).setValue(settled);
       return { success: true, message: "Split marked as " + (settled ? "settled" : "unsettled") };
     }
@@ -814,8 +910,22 @@ function saveCategory(data) {
   var icon = data.icon || "Tag";
   var color = data.color || "#64748B";
 
+  var rows = sheet.getDataRange().getValues();
+  var headers = rows[0].map(function(h) { return String(h).trim().toLowerCase().replace(/\s+/g, '_'); });
+  var idIndex = headers.indexOf("id");
+
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][idIndex]) === String(id)) {
+      var rowNum = i + 1;
+      sheet.getRange(rowNum, headers.indexOf("name") + 1).setValue(name);
+      sheet.getRange(rowNum, headers.indexOf("icon") + 1).setValue(icon);
+      sheet.getRange(rowNum, headers.indexOf("color") + 1).setValue(color);
+      return { success: true, message: "Category updated", id: id, name: name, icon: icon, color: color };
+    }
+  }
+
   sheet.appendRow([id, userId, name, icon, color]);
-  return { success: true, id: id, name: name, icon: icon, color: color };
+  return { success: true, message: "Category created", id: id, name: name, icon: icon, color: color };
 }
 
 /**
@@ -829,7 +939,7 @@ function upsertUser(data) {
     sheet = ss.getSheetByName(SHEETS.USERS);
   }
 
-  var id = data.id || data.email || "default_user";
+  var id = data.id || data.user_id || data.userId || data.email || "default_user";
   var email = data.email || "";
   var name = data.name || "Expense User";
   var avatarUrl = data.avatar_url || data.avatarUrl || "";
@@ -844,7 +954,7 @@ function upsertUser(data) {
   var idIndex = headers.indexOf("id");
 
   for (var i = 1; i < rows.length; i++) {
-    if (rows[i][idIndex] === id) {
+    if (String(rows[i][idIndex]) === String(id)) {
       var rowNum = i + 1;
       if (email && headers.indexOf("email") !== -1) sheet.getRange(rowNum, headers.indexOf("email") + 1).setValue(email);
       if (name && headers.indexOf("name") !== -1) sheet.getRange(rowNum, headers.indexOf("name") + 1).setValue(name);

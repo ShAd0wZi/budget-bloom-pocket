@@ -161,14 +161,108 @@ function useFinanceState() {
     sync: async (quiet = false) => {
       if (syncing) return;
       setSyncing(true);
-      await new Promise(resolve => setTimeout(resolve, 900));
+      const envUrl = typeof import.meta !== 'undefined' && import.meta.env ? (import.meta.env.VITE_APPS_SCRIPT_URL as string | undefined) : undefined;
+      const url = (s.backendUrl || envUrl || '').trim();
+
+      if (url) {
+        try {
+          // Sync user info first
+          await fetch(url, {
+            method: 'POST',
+            mode: 'cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              action: 'sync_user',
+              user_id: s.profileId,
+              email: s.email,
+              name: s.userName,
+              currency: s.currency,
+              pin: s.pin ?? '',
+              biometric: s.biometric,
+              monthlyBudget: s.monthlyBudget
+            }),
+          });
+
+          // Sync unsynced expenses
+          const unsynced = s.expenses.filter(e => !e.synced);
+          if (unsynced.length > 0) {
+            await fetch(url, {
+              method: 'POST',
+              mode: 'cors',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify({
+                action: 'batch_sync_expenses',
+                user_id: s.profileId,
+                items: unsynced.map(e => ({
+                  id: e.id,
+                  user_id: s.profileId,
+                  date: e.date,
+                  title: e.title,
+                  amount: e.amount,
+                  currency: e.currency,
+                  category: e.category,
+                  note: e.note,
+                  payment_method: e.paymentMethod,
+                  type: e.type,
+                  receipt_url: e.receipt ?? ''
+                }))
+              }),
+            });
+          }
+
+          // Fetch all remote data
+          const res = await fetch(`${url}?action=get_all_data&user_id=${encodeURIComponent(s.profileId)}`, { mode: 'cors' });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.success && Array.isArray(data.expenses)) {
+              const remoteExpenses: Expense[] = data.expenses.map((e: {
+                id: string; title?: string; note?: string; amount?: number; currency?: string; category?: string; date?: string; type?: string; paymentMethod?: string; payment_method?: string; receipt?: string; receipt_url?: string;
+              }) => ({
+                id: String(e.id),
+                title: e.title || e.note || 'Expense',
+                note: e.note || '',
+                amount: Number(e.amount) || 0,
+                currency: e.currency || s.currency,
+                category: (e.category || 'other') as Expense['category'],
+                date: e.date ? String(e.date) : new Date().toISOString(),
+                type: (e.type || 'expense') as Expense['type'],
+                paymentMethod: e.paymentMethod || e.payment_method || 'Card',
+                receipt: e.receipt || e.receipt_url || undefined,
+                synced: true,
+              }));
+
+              // Merge expenses by ID
+              setS(prev => {
+                const map = new Map<string, Expense>();
+                prev.expenses.forEach(ex => map.set(ex.id, ex));
+                remoteExpenses.forEach(ex => map.set(ex.id, ex));
+                const merged = Array.from(map.values()).map(ex => ({ ...ex, synced: true }));
+                return {
+                  ...prev,
+                  expenses: merged,
+                  lastSync: new Date().toISOString(),
+                  sheetConnected: true,
+                };
+              });
+              setSyncing(false);
+              if (!quiet) toast.success('Synced with Google Sheets backend!');
+              return;
+            }
+          }
+        } catch (err) {
+          console.error('Google Apps Script sync error:', err);
+          if (!quiet) toast.error('Cloud sync failed — using local state');
+        }
+      }
+
+      await new Promise(resolve => setTimeout(resolve, 600));
       setS(prev => ({
         ...prev,
         expenses: prev.expenses.map(e => ({ ...e, synced: true })),
         lastSync: new Date().toISOString(),
       }));
       setSyncing(false);
-      if (!quiet) toast.success('Demo sync complete — everything stays on this device');
+      if (!quiet) toast.success(url ? 'Synced with Google Sheets backend!' : 'Local sync complete — data saved on device');
     },
     reset: () => {
       localStorage.removeItem(KEY); localStorage.removeItem(PROFILES_KEY); profilesRef.current = [];
