@@ -7,7 +7,7 @@ import {
   getCategory,
   advanceDue,
 } from "./data";
-import { normalizeCategory, normalizeFrequency, normalizeTxType } from "./api";
+
 
 describe("finance rules", () => {
   it("parses '45 coffee with team'", () => {
