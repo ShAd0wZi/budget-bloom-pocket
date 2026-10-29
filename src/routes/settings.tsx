@@ -227,6 +227,18 @@ function Settings() {
 
       {/* data */}
       <Section icon={<CloudUpload className="h-5 w-5 text-primary" />} title="Data & sync">
+        <div className="space-y-2">
+          <Label htmlFor="backend-url">Google Apps Script Web App URL</Label>
+          <Input
+            id="backend-url"
+            placeholder="https://script.google.com/macros/s/.../exec"
+            value={f.backendUrl || ""}
+            onChange={(e) => f.set({ backendUrl: e.target.value, sheetConnected: Boolean(e.target.value.trim()) })}
+          />
+          <p className="text-xs text-muted-foreground">
+            Deploy Code.gs as Web App (Access: Anyone) and paste the /exec URL here for cloud backup.
+          </p>
+        </div>
         <Row
           label="Last sync"
           hint={f.lastSync ? format(new Date(f.lastSync), "MMM d, yyyy · h:mm a") : "Never"}
