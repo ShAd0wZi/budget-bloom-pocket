@@ -13,3 +13,5 @@
 - Password checks use browser Web Crypto digests with per-profile salts; they are demo locks, not real authentication or encrypted storage.
 - Expense detail and profile setup are shared shell views rather than separate routes so they work from every transaction list and preserve the underlying page.
 - The app makes zero network calls: `src/lib/finance/api.ts` and ConnectSheetModal were removed, and "Sync now" is a simulated local sync (marks expenses synced, sets lastSync). Never reintroduce fetch-based sheet/backend sync.
+- Preferences use separate accessible Settings, Profile, Budgets, and Data panels within the existing route; this keeps app settings focused without crowding the main navigation.
+- The lock screen uses a viewport-height flex layout with its keypad bottom-aligned; profile and password controls remain above it for thumb-friendly unlocking.
