@@ -4,6 +4,6 @@
 - [x] Add one-time setup for name, email, currency, sheet preference, and protection.
 - [x] Add confirmed split deletion.
 - [x] Remove live sheet calls, fix existing preview error, and verify flows.
-- [ ] Move unlock keypad into the lower thumb-reach area and verify on a phone-sized screen.
-- [ ] Keep app preferences in Settings; move profile, budgets, and data into separate tabs.
-- [ ] Review Code.gs and resolve existing errors while preserving frontend-only behavior.
+- [x] Move unlock keypad into the lower thumb-reach area and verify on a phone-sized screen.
+- [x] Keep app preferences in Settings; move profile, budgets, and data into separate tabs.
+- [x] Review Code.gs and resolve existing errors while preserving frontend-only behavior.
