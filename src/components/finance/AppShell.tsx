@@ -54,13 +54,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </nav>
       {/* FAB: right-aligned inside the max-w-md column at all viewport widths */}
-      <button
+      {loc.pathname !== "/settings" && <button
         onClick={() => { haptic(10); f.openForm(); }}
         aria-label="Log expense"
         className="fixed bottom-24 right-[max(1.25rem,calc((100vw-min(100vw,28rem))/2+1.25rem))] z-40 grid h-14 w-14 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-card transition active:scale-90"
       >
         <Plus className="h-7 w-7" />
-      </button>
+      </button>}
     </div>
   );
 }

@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { useFinance, haptic, type Theme } from "@/lib/finance/store";
 import { registerBiometric } from "@/lib/finance/biometrics";
 import { CATEGORIES, CURRENCIES, sortByDateDesc } from "@/lib/finance/data";
-import { Card, PageHeader } from "@/components/finance/ui";
+import { PageHeader } from "@/components/finance/ui";
 import { ProfileSwitcher } from "@/components/finance/ProfileSwitcher";
 import { exportCSV } from "./expenses";
 import { Button } from "@/components/ui/button";
@@ -22,14 +22,15 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({
     meta: [
       { title: "Ledgerly — Settings" },
-      { name: "description", content: "Profile, currency, budgets, security and data controls." },
+      { name: "description", content: "App appearance, notifications and security preferences." },
       { property: "og:title", content: "Ledgerly — Settings" },
-      { property: "og:description", content: "Profile, currency, budgets, security and data controls." },
+      { property: "og:description", content: "App appearance, notifications and security preferences." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -41,7 +42,7 @@ function Section({ icon, title, children }: { icon: React.ReactNode; title: stri
   return (
     <div className="mt-6 px-5">
       <h2 className="mb-2 flex items-center gap-2 font-display text-lg font-bold">{icon}{title}</h2>
-      <Card className="space-y-4">{children}</Card>
+      <div className="space-y-4 border-t pt-4">{children}</div>
     </div>
   );
 }
@@ -77,7 +78,15 @@ function Settings() {
 
   return (
     <div className="animate-rise">
-      <PageHeader title="Settings" subtitle="Make Ledgerly yours" />
+      <PageHeader title="Preferences" subtitle="Your Ledgerly" />
+      <Tabs defaultValue="app">
+        <TabsList aria-label="Preferences sections" className="mx-5 grid h-11 grid-cols-4">
+          <TabsTrigger value="app">Settings</TabsTrigger>
+          <TabsTrigger value="profile">Profile</TabsTrigger>
+          <TabsTrigger value="budgets">Budgets</TabsTrigger>
+          <TabsTrigger value="data">Data</TabsTrigger>
+        </TabsList>
+      <TabsContent value="profile">
 
       {/* profile */}
       <Section icon={<User className="h-5 w-5 text-primary" />} title="Profile">
@@ -100,6 +109,8 @@ function Settings() {
         </div>
       </Section>
 
+      </TabsContent>
+      <TabsContent value="app">
       {/* appearance */}
       <Section icon={<Palette className="h-5 w-5 text-primary" />} title="Appearance">
         <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Theme">
@@ -107,53 +118,18 @@ function Settings() {
             const Icon = t.icon;
             const on = f.theme === t.id;
             return (
-              <button
+              <Button
+                variant="ghost"
                 key={t.id}
                 role="radio"
                 aria-checked={on}
                 onClick={() => { f.set({ theme: t.id }); haptic(5); }}
-                className={cn("flex flex-col items-center gap-1.5 rounded-2xl border p-3 text-xs font-semibold transition active:scale-95", on ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground")}
+                className={cn("flex h-auto flex-col items-center gap-1.5 rounded-2xl border p-3 text-xs font-semibold transition active:scale-95", on ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground")}
               >
                 <Icon className="h-5 w-5" />{t.label}
-              </button>
+              </Button>
             );
           })}
-        </div>
-      </Section>
-
-      {/* budgets */}
-      <Section icon={<Bell className="h-5 w-5 text-primary" />} title="Budgets">
-        <div className="space-y-2">
-          <Label htmlFor="mbudget">Monthly budget ({f.currency})</Label>
-          <Input
-            id="mbudget"
-            inputMode="decimal"
-            value={String(f.monthlyBudget)}
-            onChange={(e) => f.set({ monthlyBudget: parseFloat(e.target.value) || 0 })}
-          />
-        </div>
-        <Row
-          label="Budget alerts"
-          hint="Warn when a category passes its limit"
-          control={<Switch checked={f.budgetAlerts} onCheckedChange={(v) => f.set({ budgetAlerts: v })} aria-label="Budget alerts" />}
-        />
-        <div>
-          <p className="mb-2 text-sm font-semibold">Category limits · {format(new Date(), "MMMM")}</p>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {CATEGORIES.filter((c) => c.id !== "salary").map((c) => (
-              <label key={c.id} className="flex items-center gap-2 rounded-2xl border bg-muted/40 px-3 py-2">
-                <span className="flex-1 truncate text-xs font-semibold">{c.label}</span>
-                <input
-                  inputMode="decimal"
-                  aria-label={`${c.label} budget`}
-                  value={budgets[c.id] ? String(budgets[c.id]) : ""}
-                  placeholder="0"
-                  onChange={(e) => setBudget(c.id, e.target.value.replace(/[^\d.]/g, ""))}
-                  className="w-16 rounded-lg border bg-card px-2 py-1 text-right text-xs font-bold outline-none focus:ring-2 focus:ring-ring"
-                />
-              </label>
-            ))}
-          </div>
         </div>
       </Section>
 
@@ -225,26 +201,57 @@ function Settings() {
         </Button>
       </Section>
 
-      {/* data */}
-      <Section icon={<CloudUpload className="h-5 w-5 text-primary" />} title="Data & sync">
+      <Section icon={<Bell className="h-5 w-5 text-primary" />} title="Notifications">
+        <Row label="Budget alerts" hint="Warn when a category passes its limit" control={<Switch checked={f.budgetAlerts} onCheckedChange={(v) => f.set({ budgetAlerts: v })} aria-label="Budget alerts" />} />
+      </Section>
+      </TabsContent>
+      <TabsContent value="budgets">
+      {/* budgets */}
+      <Section icon={<Bell className="h-5 w-5 text-primary" />} title="Budgets">
         <div className="space-y-2">
-          <Label htmlFor="backend-url">Google Apps Script Web App URL</Label>
+          <Label htmlFor="mbudget">Monthly budget ({f.currency})</Label>
           <Input
-            id="backend-url"
-            placeholder="https://script.google.com/macros/s/.../exec"
-            value={f.backendUrl || ""}
-            onChange={(e) => f.set({ backendUrl: e.target.value, sheetConnected: Boolean(e.target.value.trim()) })}
+            id="mbudget"
+            inputMode="decimal"
+            value={String(f.monthlyBudget)}
+            onChange={(e) => f.set({ monthlyBudget: parseFloat(e.target.value) || 0 })}
           />
-          <p className="text-xs text-muted-foreground">
-            Deploy Code.gs as Web App (Access: Anyone) and paste the /exec URL here for cloud backup.
-          </p>
+        </div>
+        <div>
+          <p className="mb-2 text-sm font-semibold">Category limits · {format(new Date(), "MMMM")}</p>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {CATEGORIES.filter((c) => c.id !== "salary").map((c) => (
+              <label key={c.id} className="flex items-center gap-2 rounded-2xl border bg-muted/40 px-3 py-2">
+                <span className="flex-1 truncate text-xs font-semibold">{c.label}</span>
+                <input
+                  inputMode="decimal"
+                  aria-label={`${c.label} budget`}
+                  value={budgets[c.id] ? String(budgets[c.id]) : ""}
+                  placeholder="0"
+                  onChange={(e) => setBudget(c.id, e.target.value.replace(/[^\d.]/g, ""))}
+                  className="w-16 rounded-lg border bg-card px-2 py-1 text-right text-xs font-bold outline-none focus:ring-2 focus:ring-ring"
+                />
+              </label>
+            ))}
+          </div>
+        </div>
+      </Section>
+
+      </TabsContent>
+      <TabsContent value="data">
+      {/* data */}
+      <Section icon={<CloudUpload className="h-5 w-5 text-primary" />} title="Data & export">
+        <div className="space-y-2">
+          <Label htmlFor="sheet-label">Sheet label</Label>
+          <Input id="sheet-label" placeholder="My monthly expenses" value={f.sheetName} onChange={(e) => f.set({ sheetName: e.target.value, sheetConnected: Boolean(e.target.value.trim()) })} />
+          <p className="text-xs text-muted-foreground">Local records only · no Google Sheets connection</p>
         </div>
         <Row
-          label="Last sync"
+          label="Last local sync"
           hint={f.lastSync ? format(new Date(f.lastSync), "MMM d, yyyy · h:mm a") : "Never"}
           control={
             <Button variant="outline" size="sm" disabled={f.syncing} onClick={() => void f.sync()}>
-              <CloudUpload className={cn("h-4 w-4", f.syncing && "animate-bounce")} />{f.syncing ? "Syncing…" : "Sync"}
+              <CloudUpload className={cn("h-4 w-4", f.syncing && "animate-bounce")} />{f.syncing ? "Syncing…" : "Sync locally"}
             </Button>
           }
         />
@@ -276,6 +283,8 @@ function Settings() {
           <Fingerprint className="h-3.5 w-3.5" /> Everything is saved locally on this device — no account needed.
         </p>
       </Section>
+      </TabsContent>
+      </Tabs>
     </div>
   );
 }

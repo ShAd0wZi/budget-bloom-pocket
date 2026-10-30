@@ -45,7 +45,9 @@ describe('local profiles', () => {
     await act(async () => hook.result.current.completeSetup(setup));
     act(() => hook.result.current.saveExpense({ id: 'e9', title: 'Dinner', note: '', amount: 100, currency: 'LKR', category: 'food', date: new Date().toISOString(), type: 'expense', paymentMethod: 'Card' }));
     act(() => hook.result.current.addSplit({ person: 'Sam', note: 'Dinner', amount: 50, expenseId: 'e9' }));
-    const splitId = hook.result.current.splits[0]!.id;
+    const split = hook.result.current.splits[0];
+    if (!split) throw new Error('Split missing');
+    const splitId = split.id;
     act(() => hook.result.current.deleteSplit(splitId));
     expect(hook.result.current.splits.some(s => s.id === splitId)).toBe(false);
     expect(hook.result.current.expenses.some(e => e.id === 'e9')).toBe(true);
@@ -57,6 +59,7 @@ describe('local profiles', () => {
     const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
     await act(async () => hook.result.current.completeSetup({ ...setup, demoData: true }));
     act(() => hook.result.current.saveExpense({ title: 'Latte', note: '', amount: 5, currency: 'USD', category: 'food', date: new Date().toISOString(), type: 'expense', paymentMethod: 'Card' }));
+    act(() => hook.result.current.set({ backendUrl: 'https://script.google.com/macros/s/legacy/exec' }));
     await act(async () => hook.result.current.sync());
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(hook.result.current.expenses.every(e => e.synced)).toBe(true);
