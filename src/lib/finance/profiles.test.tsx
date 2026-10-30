@@ -53,18 +53,42 @@ describe('local profiles', () => {
     expect(hook.result.current.expenses.some(e => e.id === 'e9')).toBe(true);
   });
 
-  it('simulates sync locally without any network request', async () => {
+  it('simulates sync locally without any network request when no backend is configured', async () => {
     const fetchSpy = vi.fn(() => { throw new Error('network disabled'); });
     vi.stubGlobal('fetch', fetchSpy);
     const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
     await act(async () => hook.result.current.completeSetup({ ...setup, demoData: true }));
+    act(() => hook.result.current.set({ backendUrl: '' }));
     act(() => hook.result.current.saveExpense({ title: 'Latte', note: '', amount: 5, currency: 'USD', category: 'food', date: new Date().toISOString(), type: 'expense', paymentMethod: 'Card' }));
-    act(() => hook.result.current.set({ backendUrl: 'https://script.google.com/macros/s/legacy/exec' }));
     await act(async () => hook.result.current.sync());
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(hook.result.current.expenses.every(e => e.synced)).toBe(true);
     expect(hook.result.current.lastSync).toBeTruthy();
   });
+
+  it('calls Google Apps Script backend when backendUrl is configured', async () => {
+    const fetchSpy = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        success: true,
+        expenses: [],
+        recurring: [],
+        splits: [],
+        budgets: [],
+        timestamp: new Date().toISOString(),
+      }),
+    })) as unknown as typeof fetch;
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
+    await act(async () => hook.result.current.completeSetup({ ...setup, demoData: true }));
+    act(() => hook.result.current.set({ backendUrl: 'https://script.google.com/macros/s/test-app/exec' }));
+    await act(async () => hook.result.current.sync());
+    expect(fetchSpy).toHaveBeenCalled();
+    expect(hook.result.current.sheetConnected).toBe(true);
+    expect(hook.result.current.lastSync).toBeTruthy();
+  });
+
   it('accepts the local password and rejects a different password', async () => {
     const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
     await act(async () => hook.result.current.completeSetup({ ...setup, password: 'test-only-password' }));

@@ -12,6 +12,6 @@
 - FinanceProvider owns browser-local profile snapshots, keeps their financial data isolated, and gates first-use setup before the lock screen so profile changes cannot expose another profile's open forms.
 - Password checks use browser Web Crypto digests with per-profile salts; they are demo locks, not real authentication or encrypted storage.
 - Expense detail and profile setup are shared shell views rather than separate routes so they work from every transaction list and preserve the underlying page.
-- The app makes zero network calls: `src/lib/finance/api.ts` and ConnectSheetModal were removed, and "Sync now" is a simulated local sync (marks expenses synced, sets lastSync). Never reintroduce fetch-based sheet/backend sync.
+- Code.gs serves as the Google Apps Script Web App backend. The app uses offline-first architecture via `src/lib/finance/api.ts` to sync expenses, subscriptions, budgets, and splits to Google Sheets when configured, and operates seamlessly offline/locally when no backend URL is set.
 - Preferences use separate accessible Settings, Profile, Budgets, and Data panels within the existing route; this keeps app settings focused without crowding the main navigation.
 - The lock screen uses a viewport-height flex layout with its keypad bottom-aligned; profile and password controls remain above it for thumb-friendly unlocking.

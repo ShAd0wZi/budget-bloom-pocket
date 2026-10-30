@@ -2,6 +2,19 @@ import { createContext, useContext, useEffect, useMemo, useState, useRef, type R
 import { toast } from 'sonner';
 import { makeSeed, uid, advanceDue, lockoutMs, MAX_ATTEMPTS, type Expense, type Subscription, type Split } from './data';
 import { createCredential, passwordDigest, validateSetup, removeSplit, type ProfileSetup } from './profiles';
+import {
+  fetchAllBackendData,
+  saveExpenseBackend,
+  deleteExpenseBackend,
+  batchSyncExpensesBackend,
+  saveRecurringBackend,
+  deleteRecurringBackend,
+  saveSplitBackend,
+  settleSplitBackend,
+  deleteSplitBackend,
+  saveBudgetBackend,
+  syncUserBackend,
+} from './api';
 
 export type Theme = 'dark' | 'light' | 'system';
 export type Persisted = {
@@ -16,13 +29,17 @@ const KEY = 'ledgerly-v1';
 const PROFILES_KEY = 'ledgerly-profiles-v2';
 
 function defaults(): Persisted {
+  const envUrl = typeof import.meta !== 'undefined' && import.meta.env ? (import.meta.env.VITE_APPS_SCRIPT_URL as string | undefined) : undefined;
+  const initialBackendUrl = (envUrl || '').trim();
   return {
     profileId: uid(), setupCompleted: false, passwordHash: '', passwordSalt: '', userName: 'User',
     email: 'user@example.com', currency: 'USD', theme: 'dark', pin: '1234', biometric: false,
-    budgetAlerts: true, sheetConnected: false, sheetName: '', backendUrl: '', lastSync: null,
+    budgetAlerts: true, sheetConnected: Boolean(initialBackendUrl), sheetName: initialBackendUrl ? 'Google Sheets · Code.gs' : '',
+    backendUrl: initialBackendUrl, lastSync: null,
     monthlyBudget: 3000, budgets: {}, ...makeSeed(), failedAttempts: 0, lockedUntil: 0,
   };
 }
+
 function useFinanceState() {
   const [s, setS] = useState<Persisted>(defaults);
   const [profiles, setProfiles] = useState<Persisted[]>([]);
@@ -34,6 +51,12 @@ function useFinanceState() {
   const [formOpen, setFormOpen] = useState<{ open: boolean; expense?: Expense | undefined }>({ open: false });
   const [syncing, setSyncing] = useState(false);
   const [online, setOnline] = useState(true);
+
+  const getBackendUrl = (override?: string) => {
+    const envUrl = typeof import.meta !== 'undefined' && import.meta.env ? (import.meta.env.VITE_APPS_SCRIPT_URL as string | undefined) : undefined;
+    return (override || s.backendUrl || envUrl || '').trim();
+  };
+
   useEffect(() => {
     try {
       const raw = localStorage.getItem(PROFILES_KEY);
@@ -52,6 +75,7 @@ function useFinanceState() {
     window.addEventListener('online', on); window.addEventListener('offline', off); setReady(true);
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };
   }, []);
+
   useEffect(() => {
     if (!ready || !s.setupCompleted) return;
     const others = profilesRef.current.filter(profile => profile.profileId !== s.profileId);
@@ -59,12 +83,14 @@ function useFinanceState() {
     try { localStorage.setItem(PROFILES_KEY, JSON.stringify({ activeId: s.profileId, profiles: list })); localStorage.removeItem(KEY); }
     catch { toast.error('Storage full — try removing some receipts'); }
   }, [s, ready]);
+
   useEffect(() => {
     if (!ready) return;
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => document.documentElement.classList.toggle('dark', s.theme === 'dark' || (s.theme === 'system' && mq.matches));
     apply(); mq.addEventListener('change', apply); return () => mq.removeEventListener('change', apply);
   }, [s.theme, ready]);
+
   const set = (patch: Partial<Persisted>) => setS(previous => ({ ...previous, ...patch }));
   const recordFailure = () => {
     const failed = s.failedAttempts + 1;
@@ -73,6 +99,7 @@ function useFinanceState() {
     return ms ? 'locked' as const : 'wrong' as const;
   };
   const unlock = () => { setLocked(false); set({ failedAttempts: 0, lockedUntil: 0 }); };
+
   const actions = {
     set, unlock, lock: () => { setLocked(true); setDetailId(null); setFormOpen({ open: false }); },
     tryPin: (pin: string): 'ok' | 'wrong' | 'locked' => {
@@ -93,7 +120,7 @@ function useFinanceState() {
       const next: Persisted = { ...(creatingProfile ? defaults() : s), ...credential,
         userName: input.name.trim(), email: input.email.trim().toLowerCase(), currency: input.currency,
         theme: input.theme, pin: input.pin, biometric: input.biometric, setupCompleted: true,
-        sheetName: input.sheetName.trim(), sheetConnected: Boolean(input.sheetName.trim()),
+        sheetName: input.sheetName.trim(), sheetConnected: Boolean(input.sheetName.trim() || s.backendUrl),
         ...(input.demoData ? makeSeed() : { expenses: [], subscriptions: [], splits: [], budgets: {} }),
         failedAttempts: 0, lockedUntil: 0 };
       setS(next); setCreatingProfile(false); setLocked(false); setDetailId(null); setFormOpen({ open: false });
@@ -111,26 +138,51 @@ function useFinanceState() {
     saveExpense: (x: Omit<Expense, 'id' | 'synced'> & { id?: string | undefined }) => {
       const id = x.id || uid();
       const expense: Expense = { ...x, id, synced: false };
-      setS(p => {
-        const isUpdate = Boolean(x.id && p.expenses.some(e => e.id === x.id));
-        return {
-          ...p,
-          expenses: isUpdate ? p.expenses.map(e => e.id === x.id ? expense : e) : [expense, ...p.expenses]
-        };
-      });
+      const isUpdate = Boolean(x.id && s.expenses.some(e => e.id === x.id));
+      setS(p => ({
+        ...p,
+        expenses: isUpdate ? p.expenses.map(e => e.id === x.id ? expense : e) : [expense, ...p.expenses]
+      }));
+      const url = getBackendUrl();
+      if (url && typeof navigator !== 'undefined' && navigator.onLine) {
+        saveExpenseBackend(url, expense, s.profileId, isUpdate)
+          .then(() => {
+            setS(p => ({
+              ...p,
+              expenses: p.expenses.map(e => e.id === id ? { ...e, synced: true } : e)
+            }));
+          })
+          .catch(err => console.warn('Backend saveExpense error:', err));
+      }
     },
     deleteExpense: (id: string) => {
       setS(p => ({ ...p, expenses: p.expenses.filter(e => e.id !== id), splits: p.splits.map(sp => sp.expenseId === id ? { ...sp, expenseId: undefined } : sp) }));
+      const url = getBackendUrl();
+      if (url && typeof navigator !== 'undefined' && navigator.onLine) {
+        deleteExpenseBackend(url, id, s.profileId).catch(err => console.warn('Backend deleteExpense error:', err));
+      }
     },
     restoreExpense: (x: Expense) => {
       setS(p => ({ ...p, expenses: [x, ...p.expenses] }));
+      const url = getBackendUrl();
+      if (url && typeof navigator !== 'undefined' && navigator.onLine) {
+        saveExpenseBackend(url, x, s.profileId, false).catch(err => console.warn('Backend restoreExpense error:', err));
+      }
     },
     saveSub: (x: Omit<Subscription, 'id'> & { id?: string | undefined }) => {
       const sub: Subscription = { ...x, id: x.id || uid() };
       setS(p => ({ ...p, subscriptions: x.id ? p.subscriptions.map(v => v.id === x.id ? sub : v) : [...p.subscriptions, sub] }));
+      const url = getBackendUrl();
+      if (url && typeof navigator !== 'undefined' && navigator.onLine) {
+        saveRecurringBackend(url, sub, s.profileId).catch(err => console.warn('Backend saveRecurring error:', err));
+      }
     },
     deleteSub: (id: string) => {
       setS(p => ({ ...p, subscriptions: p.subscriptions.filter(v => v.id !== id) }));
+      const url = getBackendUrl();
+      if (url && typeof navigator !== 'undefined' && navigator.onLine) {
+        deleteRecurringBackend(url, id, s.profileId).catch(err => console.warn('Backend deleteRecurring error:', err));
+      }
     },
     renewSub: (id: string) => {
       const sub = s.subscriptions.find(v => v.id === id); if (!sub) return;
@@ -138,37 +190,133 @@ function useFinanceState() {
       const updatedSub = { ...sub, nextDue };
       const exp: Expense = { id: uid(), title: `${sub.name} renewal`, note: `Auto-logged ${sub.frequency} subscription`, amount: sub.amount, currency: s.currency, category: sub.category, date: new Date().toISOString(), type: 'expense', paymentMethod: 'Card', synced: false };
       setS(p => ({ ...p, expenses: [exp, ...p.expenses], subscriptions: p.subscriptions.map(v => v.id === id ? updatedSub : v) }));
+      const url = getBackendUrl();
+      if (url && typeof navigator !== 'undefined' && navigator.onLine) {
+        saveRecurringBackend(url, updatedSub, s.profileId).catch(err => console.warn('Backend renewSub error:', err));
+        saveExpenseBackend(url, exp, s.profileId, false).catch(err => console.warn('Backend renewSub expense error:', err));
+      }
     },
     addSplit: (x: Omit<Split, 'id' | 'settled'>) => {
       const split: Split = { ...x, id: uid(), settled: false };
       setS(p => ({ ...p, splits: [split, ...p.splits] }));
+      const url = getBackendUrl();
+      if (url && typeof navigator !== 'undefined' && navigator.onLine) {
+        saveSplitBackend(url, split, s.profileId).catch(err => console.warn('Backend saveSplit error:', err));
+      }
     },
     toggleSplit: (id: string) => {
       const target = s.splits.find(v => v.id === id);
       if (!target) return;
       const nextSettled = !target.settled;
       setS(p => ({ ...p, splits: p.splits.map(v => v.id === id ? { ...v, settled: nextSettled } : v) }));
+      const url = getBackendUrl();
+      if (url && typeof navigator !== 'undefined' && navigator.onLine) {
+        settleSplitBackend(url, id, nextSettled, s.profileId).catch(err => console.warn('Backend settleSplit error:', err));
+      }
     },
     deleteSplit: (id: string) => {
       setS(p => ({ ...p, splits: removeSplit(p.splits, id) }));
+      const url = getBackendUrl();
+      if (url && typeof navigator !== 'undefined' && navigator.onLine) {
+        deleteSplitBackend(url, id, s.profileId).catch(err => console.warn('Backend deleteSplit error:', err));
+      }
     },
     saveBudget: (category: string, month: string, limitAmount: number) => {
       setS(p => ({ ...p, budgets: { ...p.budgets, [month]: { ...p.budgets[month], [category]: limitAmount } } }));
+      const url = getBackendUrl();
+      if (url && typeof navigator !== 'undefined' && navigator.onLine) {
+        saveBudgetBackend(url, { category, month, limit_amount: limitAmount, currency: s.currency }, s.profileId).catch(err => console.warn('Backend saveBudget error:', err));
+      }
     },
     syncProfile: (patch: { name?: string; email?: string; currency?: string; pin?: string; biometric?: boolean; monthlyBudget?: number }) => {
       setS(p => ({ ...p, userName: patch.name ?? p.userName, email: patch.email ?? p.email, currency: patch.currency ?? p.currency, pin: patch.pin ?? p.pin, biometric: patch.biometric ?? p.biometric, monthlyBudget: patch.monthlyBudget ?? p.monthlyBudget }));
+      const url = getBackendUrl();
+      if (url && typeof navigator !== 'undefined' && navigator.onLine) {
+        syncUserBackend(url, {
+          user_id: s.profileId,
+          name: patch.name ?? s.userName,
+          email: patch.email ?? s.email,
+          currency: patch.currency ?? s.currency,
+          pin: patch.pin ?? s.pin ?? '',
+          biometric: patch.biometric ?? s.biometric,
+          monthlyBudget: patch.monthlyBudget ?? s.monthlyBudget,
+        }).catch(err => console.warn('Backend syncUser error:', err));
+      }
     },
-    sync: async (quiet = false) => {
+    sync: async (customUrl?: string, quiet = false) => {
       if (syncing) return;
       setSyncing(true);
-      await new Promise(resolve => setTimeout(resolve, 600));
+      const url = getBackendUrl(customUrl);
+
+      if (url) {
+        try {
+          // Sync user info first
+          await syncUserBackend(url, {
+            user_id: s.profileId,
+            email: s.email,
+            name: s.userName,
+            currency: s.currency,
+            pin: s.pin ?? '',
+            biometric: s.biometric,
+            monthlyBudget: s.monthlyBudget,
+          });
+
+          // Sync unsynced expenses
+          const unsynced = s.expenses.filter(e => !e.synced);
+          if (unsynced.length > 0) {
+            await batchSyncExpensesBackend(url, unsynced, s.profileId);
+          }
+
+          // Fetch all remote data
+          const remote = await fetchAllBackendData(url, s.profileId);
+
+          setS(prev => {
+            const map = new Map<string, Expense>();
+            prev.expenses.forEach(ex => map.set(ex.id, ex));
+            remote.expenses.forEach(ex => map.set(ex.id, ex));
+            const mergedExpenses = Array.from(map.values()).map(ex => ({ ...ex, synced: true }));
+
+            const subMap = new Map<string, Subscription>();
+            prev.subscriptions.forEach(sub => subMap.set(sub.id, sub));
+            remote.subscriptions.forEach(sub => subMap.set(sub.id, sub));
+            const mergedSubs = Array.from(subMap.values());
+
+            const splitMap = new Map<string, Split>();
+            prev.splits.forEach(sp => splitMap.set(sp.id, sp));
+            remote.splits.forEach(sp => splitMap.set(sp.id, sp));
+            const mergedSplits = Array.from(splitMap.values());
+
+            const mergedBudgets = { ...prev.budgets, ...remote.budgets };
+
+            return {
+              ...prev,
+              expenses: mergedExpenses,
+              subscriptions: mergedSubs,
+              splits: mergedSplits,
+              budgets: mergedBudgets,
+              monthlyBudget: remote.monthlyBudget || prev.monthlyBudget,
+              lastSync: new Date().toISOString(),
+              sheetConnected: true,
+            };
+          });
+
+          setSyncing(false);
+          if (!quiet) toast.success('Synced with Google Sheets backend!');
+          return;
+        } catch (err) {
+          console.error('Google Apps Script sync error:', err);
+          if (!quiet) toast.error('Cloud sync failed — using local state');
+        }
+      }
+
+      await new Promise(resolve => setTimeout(resolve, 300));
       setS(prev => ({
         ...prev,
         expenses: prev.expenses.map(e => ({ ...e, synced: true })),
         lastSync: new Date().toISOString(),
       }));
       setSyncing(false);
-      if (!quiet) toast.success('Local sync complete — data saved on device');
+      if (!quiet) toast.success(url ? 'Local state updated' : 'Local sync complete — data saved on device');
     },
     reset: () => {
       localStorage.removeItem(KEY); localStorage.removeItem(PROFILES_KEY); profilesRef.current = [];
@@ -178,6 +326,7 @@ function useFinanceState() {
   return { ...s, ready, locked, formOpen, detailId, syncing, online, creatingProfile,
     profiles: profiles.map(p => ({ id: p.profileId, name: p.userName, email: p.email })), ...actions };
 }
+
 type Ctx = ReturnType<typeof useFinanceState>;
 const FinanceCtx = createContext<Ctx | null>(null);
 export function FinanceProvider({ children }: { children: ReactNode }) { const v = useFinanceState(); return <FinanceCtx.Provider value={v}>{children}</FinanceCtx.Provider>; }

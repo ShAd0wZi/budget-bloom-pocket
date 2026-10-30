@@ -2,12 +2,12 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { format } from "date-fns";
 import {
-  ArrowDownLeft, ArrowUpRight, ChevronLeft, ChevronRight, CloudUpload,
+  ArrowDownLeft, ArrowUpRight, CheckCircle2, ChevronLeft, ChevronRight, CloudUpload,
   Repeat, Wallet,
 } from "lucide-react";
 import { useFinance, haptic } from "@/lib/finance/store";
-import { sortByDateDesc, getCategory, advanceDue } from "@/lib/finance/data";
-import { Bar, Card, CategoryIcon, PageHeader, useMoney } from "@/components/finance/ui";
+import { sortByDateDesc, getCategory } from "@/lib/finance/data";
+import { Card, CategoryIcon, PageHeader, useMoney } from "@/components/finance/ui";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -118,10 +118,23 @@ function Home() {
           <span className="grid h-10 w-10 place-items-center rounded-2xl bg-primary/10 text-primary">
             <CloudUpload className={cn("h-5 w-5", f.syncing && "animate-bounce")} />
           </span>
-          <span>
-            <span className="block text-sm font-semibold">{f.syncing ? "Syncing…" : "Sync now"}</span>
-            <span className="block text-xs text-muted-foreground">{f.lastSync ? `Last ${format(new Date(f.lastSync), "MMM d, h:mm a")}` : "Demo sync — saves everything on this device"}</span>
-          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between">
+              <span className="block text-sm font-semibold">{f.syncing ? "Syncing…" : "Sync now"}</span>
+              {f.sheetConnected && (
+                <span className="flex items-center gap-1 text-[11px] font-semibold text-success">
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Sheets
+                </span>
+              )}
+            </div>
+            <span className="block text-xs text-muted-foreground truncate">
+              {f.lastSync
+                ? `Last ${format(new Date(f.lastSync), "MMM d, h:mm a")}`
+                : f.backendUrl
+                  ? "Tap to sync with Google Sheets"
+                  : "Tap to sync locally"}
+            </span>
+          </div>
         </button>
       </div>
 
@@ -181,7 +194,7 @@ function Home() {
       </div>
 
       <div className="mt-6 flex items-center justify-center gap-1.5 pb-2 text-xs text-muted-foreground">
-        <Repeat className="h-3.5 w-3.5" /> All data stays on this device
+        <Repeat className="h-3.5 w-3.5" /> All data stays on this device · mirrors to sheet when connected
       </div>
     </div>
   );

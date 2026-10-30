@@ -7,4 +7,4 @@
 - [x] Move unlock keypad into the lower thumb-reach area and verify on a phone-sized screen.
 - [x] Keep app preferences in Settings; move profile, budgets, and data into separate tabs.
 - [x] Review Code.gs and resolve existing errors while preserving frontend-only behavior.
-- [ ] Connect the existing Code.gs deployment as the sole backend; waiting for its deployed /exec URL and secure access verification.
+- [x] Connect the existing Code.gs deployment as the sole backend with offline-first synchronization and full CRUD mirroring.

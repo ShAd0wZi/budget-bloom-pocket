@@ -2,8 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { format } from "date-fns";
 import {
-  Bell, CloudUpload, Download, Fingerprint, KeyRound,
-  Lock, Moon, Palette, ShieldCheck, Sun, SunMoon, Trash2, User,
+  Bell, CloudUpload, Download, FileSpreadsheet, Fingerprint, KeyRound,
+  Lock, Moon, Palette, ShieldCheck, Sun, SunMoon, Trash2, User, CheckCircle2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useFinance, haptic, type Theme } from "@/lib/finance/store";
@@ -11,6 +11,7 @@ import { registerBiometric } from "@/lib/finance/biometrics";
 import { CATEGORIES, CURRENCIES, sortByDateDesc } from "@/lib/finance/data";
 import { PageHeader } from "@/components/finance/ui";
 import { ProfileSwitcher } from "@/components/finance/ProfileSwitcher";
+import { ConnectSheetModal } from "@/components/finance/ConnectSheetModal";
 import { exportCSV } from "./expenses";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,9 +29,9 @@ export const Route = createFileRoute("/settings")({
   head: () => ({
     meta: [
       { title: "Ledgerly — Settings" },
-      { name: "description", content: "App appearance, notifications and security preferences." },
+      { name: "description", content: "App appearance, notifications, backend sync, and security preferences." },
       { property: "og:title", content: "Ledgerly — Settings" },
-      { property: "og:description", content: "App appearance, notifications and security preferences." },
+      { property: "og:description", content: "App appearance, notifications, backend sync, and security preferences." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -62,12 +63,14 @@ function Row({ label, hint, control }: { label: string; hint?: string; control: 
 function Settings() {
   const f = useFinance();
   const [pinDraft, setPinDraft] = useState("");
+  const [connectModalOpen, setConnectModalOpen] = useState(false);
   const monthKey = format(new Date(), "yyyy-MM");
   const budgets = f.budgets[monthKey] ?? {};
 
   const setBudget = (cat: string, v: string) => {
     const num = parseFloat(v);
-    f.set({ budgets: { ...f.budgets, [monthKey]: { ...budgets, [cat]: Number.isFinite(num) && num > 0 ? num : 0 } } });
+    const amount = Number.isFinite(num) && num > 0 ? num : 0;
+    f.saveBudget(cat, monthKey, amount);
   };
 
   const themes: { id: Theme; label: string; icon: typeof Sun }[] = [
@@ -86,205 +89,251 @@ function Settings() {
           <TabsTrigger value="budgets">Budgets</TabsTrigger>
           <TabsTrigger value="data">Data</TabsTrigger>
         </TabsList>
-      <TabsContent value="profile">
+        <TabsContent value="profile">
 
-      {/* profile */}
-      <Section icon={<User className="h-5 w-5 text-primary" />} title="Profile">
-        <ProfileSwitcher />
-        <div className="space-y-2">
-          <Label htmlFor="name">Name</Label>
-          <Input id="name" value={f.userName} onChange={(e) => f.set({ userName: e.target.value })} />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="email">Email</Label>
-          <Input id="email" type="email" value={f.email} onChange={(e) => f.set({ email: e.target.value })} />
-        </div>
-        <div className="space-y-2">
-          <Label>Base currency</Label>
-          <Select value={f.currency} onValueChange={(v) => { f.set({ currency: v }); toast.success(`Totals now shown in ${v}`); }}>
-            <SelectTrigger aria-label="Base currency"><SelectValue /></SelectTrigger>
-            <SelectContent>{CURRENCIES.map((c) => <SelectItem key={c.code} value={c.code}>{c.code} · {c.symbol}</SelectItem>)}</SelectContent>
-          </Select>
-          <p className="text-xs text-muted-foreground">Demo exchange rates — for illustration only.</p>
-        </div>
-      </Section>
-
-      </TabsContent>
-      <TabsContent value="app">
-      {/* appearance */}
-      <Section icon={<Palette className="h-5 w-5 text-primary" />} title="Appearance">
-        <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Theme">
-          {themes.map((t) => {
-            const Icon = t.icon;
-            const on = f.theme === t.id;
-            return (
-              <Button
-                variant="ghost"
-                key={t.id}
-                role="radio"
-                aria-checked={on}
-                onClick={() => { f.set({ theme: t.id }); haptic(5); }}
-                className={cn("flex h-auto flex-col items-center gap-1.5 rounded-2xl border p-3 text-xs font-semibold transition active:scale-95", on ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground")}
-              >
-                <Icon className="h-5 w-5" />{t.label}
-              </Button>
-            );
-          })}
-        </div>
-      </Section>
-
-      {/* security */}
-      <Section icon={<ShieldCheck className="h-5 w-5 text-primary" />} title="Security">
-        <Row
-          label="PIN protection"
-          hint={f.pin ? "Vault locks on open" : "Off — anyone can open the app"}
-          control={<Switch checked={!!f.pin} onCheckedChange={(v) => { if (!v) { f.set({ pin: null }); toast("PIN protection off"); } else setPinDraft("set"); }} aria-label="PIN protection" />}
-        />
-        {pinDraft === "set" && !f.pin && (
-          <div className="flex gap-2">
-            <Input
-              inputMode="numeric"
-              maxLength={4}
-              placeholder="New 4-digit PIN"
-              aria-label="New PIN"
-              onChange={(e) => setPinDraft(e.target.value.replace(/\D/g, ""))}
-            />
-            <Button
-              disabled={pinDraft.length !== 4}
-              onClick={() => { f.set({ pin: pinDraft }); setPinDraft(""); toast.success("PIN set"); }}
-            >Save</Button>
+        {/* profile */}
+        <Section icon={<User className="h-5 w-5 text-primary" />} title="Profile">
+          <ProfileSwitcher />
+          <div className="space-y-2">
+            <Label htmlFor="name">Name</Label>
+            <Input id="name" value={f.userName} onChange={(e) => f.syncProfile({ name: e.target.value })} />
           </div>
-        )}
-        {f.pin && (
-          <div className="flex gap-2">
-            <Input
-              inputMode="numeric"
-              maxLength={4}
-              placeholder="Change PIN"
-              aria-label="Change PIN"
-              value={pinDraft === "set" ? "" : pinDraft}
-              onChange={(e) => setPinDraft(e.target.value.replace(/\D/g, ""))}
-            />
-            <Button
-              variant="outline"
-              disabled={pinDraft.length !== 4}
-              onClick={() => { f.set({ pin: pinDraft }); setPinDraft(""); toast.success("PIN updated"); }}
-            ><KeyRound className="h-4 w-4" />Update</Button>
+          <div className="space-y-2">
+            <Label htmlFor="email">Email</Label>
+            <Input id="email" type="email" value={f.email} onChange={(e) => f.syncProfile({ email: e.target.value })} />
           </div>
-        )}
-        <Row
-          label="Biometric unlock"
-          hint="Fingerprint or face on the lock screen"
-          control={
-            <Switch
-              checked={f.biometric}
-              onCheckedChange={async (v) => {
-                if (v) {
-                  try {
-                    await registerBiometric(f.userName, f.email);
-                    f.syncProfile({ biometric: true });
-                    toast.success("Biometric unlock enabled");
-                  } catch (err: unknown) {
-                    toast.error(err instanceof Error ? err.message : "Failed to enable biometrics");
-                  }
-                } else {
-                  f.syncProfile({ biometric: false });
-                  toast("Biometric unlock disabled");
-                }
-              }}
-              aria-label="Biometric unlock"
-            />
-          }
-        />
-        <Button variant="outline" className="w-full" onClick={() => { haptic(8); f.lock(); toast("Locked"); }}>
-          <Lock className="h-4 w-4" /> Lock now
-        </Button>
-      </Section>
+          <div className="space-y-2">
+            <Label>Currency</Label>
+            <Select value={f.currency} onValueChange={(currency) => f.syncProfile({ currency })}>
+              <SelectTrigger aria-label="Currency"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {CURRENCIES.map((c) => (
+                  <SelectItem key={c.code} value={c.code}>{c.code} · {c.name} ({c.symbol})</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </Section>
 
-      <Section icon={<Bell className="h-5 w-5 text-primary" />} title="Notifications">
-        <Row label="Budget alerts" hint="Warn when a category passes its limit" control={<Switch checked={f.budgetAlerts} onCheckedChange={(v) => f.set({ budgetAlerts: v })} aria-label="Budget alerts" />} />
-      </Section>
-      </TabsContent>
-      <TabsContent value="budgets">
-      {/* budgets */}
-      <Section icon={<Bell className="h-5 w-5 text-primary" />} title="Budgets">
-        <div className="space-y-2">
-          <Label htmlFor="mbudget">Monthly budget ({f.currency})</Label>
-          <Input
-            id="mbudget"
-            inputMode="decimal"
-            value={String(f.monthlyBudget)}
-            onChange={(e) => f.set({ monthlyBudget: parseFloat(e.target.value) || 0 })}
-          />
-        </div>
-        <div>
-          <p className="mb-2 text-sm font-semibold">Category limits · {format(new Date(), "MMMM")}</p>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {CATEGORIES.filter((c) => c.id !== "salary").map((c) => (
-              <label key={c.id} className="flex items-center gap-2 rounded-2xl border bg-muted/40 px-3 py-2">
-                <span className="flex-1 truncate text-xs font-semibold">{c.label}</span>
-                <input
-                  inputMode="decimal"
-                  aria-label={`${c.label} budget`}
-                  value={budgets[c.id] ? String(budgets[c.id]) : ""}
-                  placeholder="0"
-                  onChange={(e) => setBudget(c.id, e.target.value.replace(/[^\d.]/g, ""))}
-                  className="w-16 rounded-lg border bg-card px-2 py-1 text-right text-xs font-bold outline-none focus:ring-2 focus:ring-ring"
+        </TabsContent>
+        <TabsContent value="app">
+        {/* appearance */}
+        <Section icon={<Palette className="h-5 w-5 text-primary" />} title="Appearance">
+          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Theme">
+            {themes.map((t) => {
+              const Icon = t.icon;
+              const on = f.theme === t.id;
+              return (
+                <Button
+                  variant="ghost"
+                  key={t.id}
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => { f.set({ theme: t.id }); haptic(5); }}
+                  className={cn("flex h-auto flex-col items-center gap-1.5 rounded-2xl border p-3 text-xs font-semibold transition active:scale-95", on ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground")}
+                >
+                  <Icon className="h-5 w-5" />{t.label}
+                </Button>
+              );
+            })}
+          </div>
+        </Section>
+
+        {/* security */}
+        <Section icon={<ShieldCheck className="h-5 w-5 text-primary" />} title="Security">
+          <Row
+            label="4-digit PIN"
+            hint="Quick unlock for your active profile"
+            control={
+              <div className="flex items-center gap-2">
+                <Input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  placeholder="••••"
+                  aria-label="New 4-digit PIN"
+                  value={pinDraft}
+                  onChange={(e) => setPinDraft(e.target.value.replace(/\D/g, ""))}
+                  className="w-20 text-center font-mono tracking-widest"
                 />
-              </label>
-            ))}
-          </div>
-        </div>
-      </Section>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={pinDraft.length !== 4}
+                  onClick={() => {
+                    f.syncProfile({ pin: pinDraft });
+                    setPinDraft("");
+                    toast.success("PIN updated");
+                  }}
+                >
+                  Save
+                </Button>
+              </div>
+            }
+          />
+          <Row
+            label="Biometric unlock"
+            hint="Face ID, Touch ID or device credential"
+            control={
+              <Switch
+                checked={f.biometric}
+                onCheckedChange={async (on) => {
+                  if (on) {
+                    try {
+                      await registerBiometric(f.userName, f.email);
+                      f.syncProfile({ biometric: true });
+                      toast.success("Biometrics enrolled");
+                    } catch (err: unknown) {
+                      toast.error(err instanceof Error ? err.message : "Failed to enroll biometrics");
+                      f.syncProfile({ biometric: false });
+                    }
+                  } else {
+                    f.syncProfile({ biometric: false });
+                  }
+                }}
+                aria-label="Biometric unlock"
+              />
+            }
+          />
+          <Button variant="outline" className="w-full" onClick={() => f.lock()}>
+            <Lock className="h-4 w-4" /> Lock now
+          </Button>
+        </Section>
 
-      </TabsContent>
-      <TabsContent value="data">
-      {/* data */}
-      <Section icon={<CloudUpload className="h-5 w-5 text-primary" />} title="Data & export">
-        <div className="space-y-2">
-          <Label htmlFor="sheet-label">Sheet label</Label>
-          <Input id="sheet-label" placeholder="My monthly expenses" value={f.sheetName} onChange={(e) => f.set({ sheetName: e.target.value, sheetConnected: Boolean(e.target.value.trim()) })} />
-          <p className="text-xs text-muted-foreground">Local records only · no Google Sheets connection</p>
-        </div>
-        <Row
-          label="Last local sync"
-          hint={f.lastSync ? format(new Date(f.lastSync), "MMM d, yyyy · h:mm a") : "Never"}
-          control={
-            <Button variant="outline" size="sm" disabled={f.syncing} onClick={() => void f.sync()}>
-              <CloudUpload className={cn("h-4 w-4", f.syncing && "animate-bounce")} />{f.syncing ? "Syncing…" : "Sync locally"}
-            </Button>
-          }
-        />
-        <Button variant="outline" className="w-full" onClick={() => { exportCSV(sortByDateDesc(f.expenses)); toast.success("CSV exported"); }}>
-          <Download className="h-4 w-4" /> Export all data as CSV
-        </Button>
-        <AlertDialog>
-          <AlertDialogTrigger asChild>
-            <Button variant="outline" className="w-full border-destructive/40 text-destructive hover:bg-destructive/10">
-              <Trash2 className="h-4 w-4" /> Reset app data
-            </Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent className="max-w-[92vw] rounded-3xl sm:max-w-md">
-            <AlertDialogHeader>
-              <AlertDialogTitle>Reset everything?</AlertDialogTitle>
-              <AlertDialogDescription>
-                This wipes all profiles, expenses, budgets, splits and settings on this device and returns to setup. There's no undo.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Keep my data</AlertDialogCancel>
-              <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => { f.reset(); toast.success("All profiles removed — fresh start"); }}>
-                Reset
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Fingerprint className="h-3.5 w-3.5" /> Everything is saved locally on this device — no account needed.
-        </p>
-      </Section>
-      </TabsContent>
+        <Section icon={<Bell className="h-5 w-5 text-primary" />} title="Notifications">
+          <Row label="Budget alerts" hint="Warn when a category passes its limit" control={<Switch checked={f.budgetAlerts} onCheckedChange={(v) => f.set({ budgetAlerts: v })} aria-label="Budget alerts" />} />
+        </Section>
+        </TabsContent>
+        <TabsContent value="budgets">
+        {/* budgets */}
+        <Section icon={<Bell className="h-5 w-5 text-primary" />} title="Budgets">
+          <div className="space-y-2">
+            <Label htmlFor="mbudget">Monthly budget ({f.currency})</Label>
+            <Input
+              id="mbudget"
+              inputMode="decimal"
+              value={String(f.monthlyBudget)}
+              onChange={(e) => {
+                const val = parseFloat(e.target.value) || 0;
+                f.syncProfile({ monthlyBudget: val });
+              }}
+            />
+          </div>
+          <div>
+            <p className="mb-2 text-sm font-semibold">Category limits · {format(new Date(), "MMMM")}</p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {CATEGORIES.filter((c) => c.id !== "salary").map((c) => (
+                <label key={c.id} className="flex items-center gap-2 rounded-2xl border bg-muted/40 px-3 py-2">
+                  <span className="flex-1 truncate text-xs font-semibold">{c.label}</span>
+                  <input
+                    inputMode="decimal"
+                    aria-label={`${c.label} budget`}
+                    value={budgets[c.id] ? String(budgets[c.id]) : ""}
+                    placeholder="0"
+                    onChange={(e) => setBudget(c.id, e.target.value.replace(/[^\d.]/g, ""))}
+                    className="w-16 rounded-lg border bg-card px-2 py-1 text-right text-xs font-bold outline-none focus:ring-2 focus:ring-ring"
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
+        </Section>
+
+        </TabsContent>
+        <TabsContent value="data">
+        {/* data */}
+        <Section icon={<CloudUpload className="h-5 w-5 text-primary" />} title="Google Sheets & sync">
+          <div className="rounded-2xl border bg-muted/30 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <FileSpreadsheet className="h-5 w-5 text-primary" />
+                <span className="text-sm font-bold">Google Sheets Backend (Code.gs)</span>
+              </div>
+              <span className={cn("text-xs font-semibold px-2 py-0.5 rounded-full", f.sheetConnected ? "bg-success/15 text-success" : "bg-muted text-muted-foreground")}>
+                {f.sheetConnected ? "Connected" : "Not connected"}
+              </span>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="backend-url" className="text-xs">Web App URL</Label>
+              <Input
+                id="backend-url"
+                placeholder="https://script.google.com/macros/s/…/exec"
+                value={f.backendUrl || ""}
+                onChange={(e) => {
+                  const val = e.target.value.trim();
+                  f.set({ backendUrl: val, sheetConnected: Boolean(val), sheetName: val ? (f.sheetName || "Google Sheets · Code.gs") : "" });
+                }}
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Deploy Code.gs in Google Sheets (Extensions &gt; Apps Script &gt; Deploy as Web App &gt; Access: Anyone).
+              </p>
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <Button size="sm" className="flex-1" onClick={() => setConnectModalOpen(true)}>
+                <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
+                {f.sheetConnected ? "Manage Sheet" : "Connect Guide"}
+              </Button>
+              {f.sheetConnected && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    f.set({ sheetConnected: false, backendUrl: "", sheetName: "" });
+                    toast("Disconnected from Google Sheets");
+                  }}
+                >
+                  Disconnect
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <Row
+            label="Cloud sync"
+            hint={f.lastSync ? `Last: ${format(new Date(f.lastSync), "MMM d, yyyy · h:mm a")}` : "Never synced"}
+            control={
+              <Button variant="outline" size="sm" disabled={f.syncing} onClick={() => void f.sync()}>
+                <CloudUpload className={cn("mr-1.5 h-4 w-4", f.syncing && "animate-bounce")} />
+                {f.syncing ? "Syncing…" : "Sync now"}
+              </Button>
+            }
+          />
+
+          <Button variant="outline" className="w-full" onClick={() => { exportCSV(sortByDateDesc(f.expenses)); toast.success("CSV exported"); }}>
+            <Download className="h-4 w-4" /> Export all data as CSV
+          </Button>
+
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="outline" className="w-full border-destructive/40 text-destructive hover:bg-destructive/10">
+                <Trash2 className="h-4 w-4" /> Reset app data
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent className="max-w-[92vw] rounded-3xl sm:max-w-md">
+              <AlertDialogHeader>
+                <AlertDialogTitle>Reset everything?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This wipes all profiles, expenses, budgets, splits and settings on this device and returns to setup. There's no undo.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Keep my data</AlertDialogCancel>
+                <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => { f.reset(); toast.success("All profiles removed — fresh start"); }}>
+                  Reset
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Fingerprint className="h-3.5 w-3.5" /> Offline-first — your data is stored locally and securely mirrors to your connected sheet.
+          </p>
+        </Section>
+        </TabsContent>
       </Tabs>
+
+      <ConnectSheetModal open={connectModalOpen} onOpenChange={setConnectModalOpen} />
     </div>
   );
 }

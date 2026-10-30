@@ -1,5 +1,9 @@
-// WebAuthn Biometric Authentication helper for Ledgerly
-// Uses native WebAuthn (Fingerprint, Face ID, Windows Hello, Android Biometrics)
+// Biometric Authentication helper for Ledgerly
+// Uses native Android/iOS BiometricPrompt via Capacitor when running on mobile,
+// and falls back to native WebAuthn (Fingerprint, Face ID, Windows Hello) on web.
+
+import { Capacitor } from '@capacitor/core';
+import { BiometricAuth, BiometryErrorType } from '@aparajita/capacitor-biometric-auth';
 
 const CRED_KEY_PREFIX = 'ledgerly_bio_cred_';
 
@@ -22,6 +26,15 @@ function base64ToBuffer(base64: string): ArrayBuffer {
 }
 
 export async function isBiometricAvailable(): Promise<boolean> {
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const result = await BiometricAuth.checkBiometry();
+      return Boolean(result.isAvailable || result.strongBiometryIsAvailable);
+    } catch {
+      return false;
+    }
+  }
+
   if (typeof window === 'undefined' || !window.PublicKeyCredential) {
     return false;
   }
@@ -39,6 +52,28 @@ export async function registerBiometric(userName: string, email: string): Promis
   const available = await isBiometricAvailable();
   if (!available) {
     throw new Error('Biometric authentication is not supported or available on this device.');
+  }
+
+  if (Capacitor.isNativePlatform()) {
+    try {
+      await BiometricAuth.authenticate({
+        reason: 'Verify your biometric identity to enable unlock for Ledgerly',
+        cancelTitle: 'Cancel',
+        androidTitle: 'Biometric Enrollment',
+        androidSubtitle: 'Confirm your fingerprint or face to enable biometric unlock',
+        allowDeviceCredential: true,
+      });
+
+      const key = `${CRED_KEY_PREFIX}${email || 'default'}`;
+      localStorage.setItem(key, 'native_biometric_enabled');
+      return true;
+    } catch (err: unknown) {
+      const error = err as { code?: string; message?: string };
+      if (error?.code === BiometryErrorType.userCancel || error?.code === BiometryErrorType.appCancel) {
+        throw new Error('Biometric prompt was cancelled.');
+      }
+      throw new Error(error?.message || 'Failed to register biometrics.');
+    }
   }
 
   const challenge = new Uint8Array(32);
@@ -96,6 +131,28 @@ export async function authenticateBiometric(email?: string): Promise<boolean> {
   const available = await isBiometricAvailable();
   if (!available) {
     throw new Error('Biometric authentication is not available on this device.');
+  }
+
+  if (Capacitor.isNativePlatform()) {
+    try {
+      await BiometricAuth.authenticate({
+        reason: 'Unlock your Ledgerly vault',
+        cancelTitle: 'Use PIN',
+        androidTitle: 'Unlock Ledgerly',
+        androidSubtitle: 'Touch fingerprint sensor or look at screen',
+        allowDeviceCredential: true,
+      });
+      return true;
+    } catch (err: unknown) {
+      const error = err as { code?: string; message?: string };
+      if (error?.code === BiometryErrorType.userCancel || error?.code === BiometryErrorType.appCancel) {
+        throw new Error('Biometric verification cancelled or failed.');
+      }
+      if (error?.code === BiometryErrorType.biometryLockout) {
+        throw new Error('Biometrics locked due to too many failed attempts.');
+      }
+      throw new Error(error?.message || 'Biometric authentication failed.');
+    }
   }
 
   const challenge = new Uint8Array(32);
