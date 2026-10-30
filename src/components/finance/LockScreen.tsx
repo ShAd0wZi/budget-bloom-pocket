@@ -23,6 +23,7 @@ export function LockScreen() {
   const [newPin, setNewPin] = useState("");
   const [password, setPassword] = useState("");
   const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const autoPrompted = useRef(false);
   const lockedFor = Math.max(0, Math.ceil((f.lockedUntil - now) / 1000));
   const hasPin = !!f.pin;
@@ -91,18 +92,29 @@ export function LockScreen() {
   }
 
   return (
-    <Shell>
+    <Shell docked={showPad}>
       {showPad ? (
         <>
           <h1 className="text-2xl font-bold">{title}</h1>
           <p className="mt-1 text-sm text-muted-foreground">{lockedFor > 0 ? `Try again in ${lockedFor}s` : "Enter your 4-digit PIN"}</p>
-          <div className={cn("my-8 flex justify-center gap-4", shake && "animate-shake")} aria-label={`${pin.length} of 4 digits entered`}>
+          <div className={cn("my-5 flex justify-center gap-4", shake && "animate-shake")} aria-label={`${pin.length} of 4 digits entered`}>
             {[0, 1, 2, 3].map((i) => (
               <span key={i} className={cn("h-4 w-4 rounded-full border-2 transition-all duration-200", i < pin.length ? "scale-110 border-primary bg-primary" : "border-muted-foreground/40", error && "border-destructive bg-destructive")} />
             ))}
           </div>
           <p role="alert" className="h-5 text-sm font-medium text-destructive">{error}</p>
-          <div className="mt-4 grid w-full max-w-xs grid-cols-3 gap-3">
+          {mode === 'unlock' && <div className="mt-3 w-full space-y-2">
+            {f.passwordHash && !passwordOpen && <Button variant="link" className="w-full" onClick={() => setPasswordOpen(true)}>Use password instead</Button>}
+            {f.passwordHash && passwordOpen && <form className="space-y-2" onSubmit={async event => {
+              event.preventDefault(); setPasswordBusy(true);
+              try { const result = await f.tryPassword(password); if (result !== 'ok') { setError(result === 'locked' ? 'Too many attempts. Temporarily locked.' : 'Incorrect password'); setPassword(''); } }
+              catch { setError('Could not check password. Use your PIN.'); }
+              finally { setPasswordBusy(false); }
+            }}><Input type="password" autoComplete="current-password" aria-label="Profile password" placeholder="Or enter your password" value={password} onChange={event => setPassword(event.target.value)} /><Button variant="secondary" className="w-full" disabled={!password || passwordBusy || lockedFor > 0}>{passwordBusy ? 'Checking…' : 'Sign in with password'}</Button></form>}
+            <ProfileSwitcher />
+          </div>}
+          <div className="mt-auto flex w-full flex-col items-center pt-4">
+          <div className="grid w-full max-w-xs grid-cols-3 gap-3">
             {keypad.map((k) => <Key key={k} onClick={() => press(k)} disabled={lockedFor > 0}>{k}</Key>)}
             {mode === "unlock" && f.biometric ? (
               <Key onClick={biometric} label="Use biometrics" disabled={lockedFor > 0 || scanning}>
@@ -113,19 +125,11 @@ export function LockScreen() {
             <Key onClick={() => { haptic(5); setPin((p) => p.slice(0, -1)); }} label="Delete digit"><Delete className="h-6 w-6" /></Key>
           </div>
           {mode === "unlock" && (
-            <button className="mt-8 text-sm font-semibold text-primary" onClick={() => setMode("forgot-email")}>Forgot PIN?</button>
+            <Button variant="link" className="mt-3 text-sm font-semibold" onClick={() => setMode("forgot-email")}>Forgot PIN?</Button>
           )}
-          {scanning && <p className="mt-4 text-sm text-muted-foreground">Verifying biometrics…</p>}
-          {mode === 'unlock' && <div className="mt-4 w-full space-y-3">
-            {f.passwordHash && <form className="space-y-2" onSubmit={async event => {
-              event.preventDefault(); setPasswordBusy(true);
-              try { const result = await f.tryPassword(password); if (result !== 'ok') { setError(result === 'locked' ? 'Too many attempts. Temporarily locked.' : 'Incorrect password'); setPassword(''); } }
-              catch { setError('Could not check password. Use your PIN.'); }
-              finally { setPasswordBusy(false); }
-            }}><Input type="password" autoComplete="current-password" aria-label="Profile password" placeholder="Or enter your password" value={password} onChange={event => setPassword(event.target.value)} /><Button variant="secondary" className="w-full" disabled={!password || passwordBusy || lockedFor > 0}>{passwordBusy ? 'Checking…' : 'Sign in with password'}</Button></form>}
-            <ProfileSwitcher />
-            <p className="text-xs text-muted-foreground">Local sign-in{f.biometric ? ' · Biometrics enabled' : ''}</p>
-          </div>}
+          {scanning && <p className="mt-2 text-sm text-muted-foreground">Verifying biometrics…</p>}
+          </div>
+
         </>
       ) : mode === "forgot-email" ? (
         <div className="w-full text-left animate-rise">
@@ -153,27 +157,28 @@ export function LockScreen() {
   );
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ children, docked = false }: { children: React.ReactNode; docked?: boolean }) {
   return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto bg-background px-8 py-10 text-center">
-      <div className="mb-6 grid h-16 w-16 place-items-center rounded-3xl bg-hero text-hero-foreground shadow-card">
+    <div className={cn("fixed inset-0 z-50 overflow-y-auto bg-background text-center", docked ? "lock-screen" : "flex flex-col items-center justify-center px-8 py-10")}>
+      <div className={cn("grid shrink-0 place-items-center rounded-3xl bg-hero text-hero-foreground shadow-card", docked ? "mb-4 h-12 w-12" : "mb-6 h-16 w-16")}>
         <Wallet className="h-8 w-8" />
       </div>
-      <div className="flex w-full max-w-xs flex-col items-center">{children}</div>
-      <p className="mt-10 flex items-center gap-1 text-xs text-muted-foreground"><ShieldCheck className="h-3.5 w-3.5" /> Data stays on this device</p>
+      <div className={cn("flex w-full max-w-xs flex-col items-center", docked && "flex-1")}>{children}</div>
+      <p className={cn("flex shrink-0 items-center gap-1 text-xs text-muted-foreground", docked ? "mt-3" : "mt-10")}><ShieldCheck className="h-3.5 w-3.5" /> Data stays on this device</p>
     </div>
   );
 }
 
 function Key({ children, onClick, disabled, label }: { children: React.ReactNode; onClick: () => void; disabled?: boolean; label?: string }) {
   return (
-    <button
+    <Button
+      variant="secondary"
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="grid aspect-square w-full max-w-[72px] place-items-center justify-self-center rounded-full bg-secondary font-display text-2xl font-semibold transition active:scale-90 active:bg-primary active:text-primary-foreground disabled:opacity-40"
+      className="grid h-[64px] w-full max-w-[72px] place-items-center justify-self-center rounded-full bg-secondary font-display text-2xl font-semibold transition active:scale-90 active:bg-primary active:text-primary-foreground disabled:opacity-40"
     >
       {children}
-    </button>
+    </Button>
   );
 }
