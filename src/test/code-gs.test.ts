@@ -45,10 +45,10 @@ class MockSheet {
         while (self.rows.length <= rIdx) {
           self.rows.push([]);
         }
-        while (self.rows[rIdx].length <= cIdx) {
-          self.rows[rIdx].push('');
-        }
-        self.rows[rIdx][cIdx] = val;
+        const target = self.rows[rIdx];
+        if (!target) throw new Error('Missing target row');
+        while (target.length <= cIdx) target.push('');
+        target[cIdx] = val;
       },
       getValues: () => {
         const result: any[][] = [];
@@ -57,7 +57,7 @@ class MockSheet {
           for (let c = 0; c < numCols; c++) {
             const rIdx = row - 1 + r;
             const cIdx = col - 1 + c;
-            rowVals.push(self.rows[rIdx] ? self.rows[rIdx][cIdx] : '');
+            rowVals.push(self.rows[rIdx]?.[cIdx] ?? '');
           }
           result.push(rowVals);
         }
@@ -69,12 +69,13 @@ class MockSheet {
           while (self.rows.length <= rIdx) {
             self.rows.push([]);
           }
-          for (let c = 0; c < matrix[r].length; c++) {
+          const source = matrix[r];
+          const target = self.rows[rIdx];
+          if (!source || !target) throw new Error('Missing matrix row');
+          for (let c = 0; c < source.length; c++) {
             const cIdx = col - 1 + c;
-            while (self.rows[rIdx].length <= cIdx) {
-              self.rows[rIdx].push('');
-            }
-            self.rows[rIdx][cIdx] = matrix[r][c];
+            while (target.length <= cIdx) target.push('');
+            target[cIdx] = source[c];
           }
         }
       },
@@ -181,7 +182,8 @@ describe('Code.gs Backend Tests', () => {
     expect(gas.ss.getSheetByName('categories')).not.toBeNull();
     expect(gas.ss.getSheetByName('users')).not.toBeNull();
 
-    const catSheet = gas.ss.getSheetByName('categories')!;
+    const catSheet = gas.ss.getSheetByName('categories');
+    if (!catSheet) throw new Error('Categories sheet missing');
     expect(catSheet.getLastRow()).toBeGreaterThan(1);
   });
 
