@@ -20,7 +20,7 @@ export type Theme = 'dark' | 'light' | 'system';
 export type Persisted = {
   profileId: string; setupCompleted: boolean; passwordHash: string; passwordSalt: string;
   userName: string; email: string; currency: string; theme: Theme; pin: string | null;
-  biometric: boolean; budgetAlerts: boolean; sheetConnected: boolean; sheetName: string;
+  biometric: boolean; budgetAlerts: boolean; lowBalance: number; sheetConnected: boolean; sheetName: string;
   backendUrl: string; lastSync: string | null; monthlyBudget: number;
   budgets: Record<string, Record<string, number>>; expenses: Expense[];
   subscriptions: Subscription[]; splits: Split[]; failedAttempts: number; lockedUntil: number;
@@ -34,7 +34,7 @@ function defaults(): Persisted {
   return {
     profileId: uid(), setupCompleted: false, passwordHash: '', passwordSalt: '', userName: 'User',
     email: 'user@example.com', currency: 'USD', theme: 'dark', pin: '1234', biometric: false,
-    budgetAlerts: true, sheetConnected: Boolean(initialBackendUrl), sheetName: initialBackendUrl ? 'Google Sheets · Code.gs' : '',
+    budgetAlerts: true, lowBalance: 0, sheetConnected: Boolean(initialBackendUrl), sheetName: initialBackendUrl ? 'Google Sheets · Code.gs' : '',
     backendUrl: initialBackendUrl, lastSync: null,
     monthlyBudget: 3000, budgets: {}, ...makeSeed(), failedAttempts: 0, lockedUntil: 0,
   };
@@ -90,6 +90,17 @@ function useFinanceState() {
     const apply = () => document.documentElement.classList.toggle('dark', s.theme === 'dark' || (s.theme === 'system' && mq.matches));
     apply(); mq.addEventListener('change', apply); return () => mq.removeEventListener('change', apply);
   }, [s.theme, ready]);
+
+  // Auto-sync: push pending changes to Google Sheets shortly after any change, on unlock, when back online, and every minute while pending.
+  const syncRef = useRef<(u?: string, q?: boolean) => Promise<void>>(async () => {});
+  const pending = s.expenses.some(e => !e.synced);
+  useEffect(() => {
+    if (!ready || locked || !online || !s.setupCompleted || !getBackendUrl()) return;
+    const t = setTimeout(() => { void syncRef.current(undefined, true); }, pending ? 1500 : 300);
+    const iv = pending ? setInterval(() => { void syncRef.current(undefined, true); }, 60_000) : undefined;
+    return () => { clearTimeout(t); if (iv) clearInterval(iv); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, locked, online, s.setupCompleted, s.profileId, pending, s.expenses.length]);
 
   const set = (patch: Partial<Persisted>) => setS(previous => ({ ...previous, ...patch }));
   const recordFailure = () => {
@@ -305,7 +316,9 @@ function useFinanceState() {
           return;
         } catch (err) {
           console.error('Google Apps Script sync error:', err);
-          if (!quiet) toast.error('Cloud sync failed — using local state');
+          if (!quiet) toast.error('Sync failed — saved on phone, will retry automatically');
+          setSyncing(false);
+          return;
         }
       }
 
@@ -323,6 +336,7 @@ function useFinanceState() {
       setProfiles([]); setS(defaults()); setLocked(true); setCreatingProfile(false); setDetailId(null); setFormOpen({ open: false });
     },
   };
+  syncRef.current = actions.sync;
   return { ...s, ready, locked, formOpen, detailId, syncing, online, creatingProfile,
     profiles: profiles.map(p => ({ id: p.profileId, name: p.userName, email: p.email })), ...actions };
 }

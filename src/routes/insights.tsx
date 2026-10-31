@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, PieChart, TrendingDown, TrendingUp } from "l
 import { useFinance, haptic } from "@/lib/finance/store";
 import { CATEGORIES, getCategory } from "@/lib/finance/data";
 import { Bar, Card, CategoryIcon, EmptyState, PageHeader, useMoney } from "@/components/finance/ui";
+import { spendByPocket } from "@/lib/finance/balances";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/insights")({
@@ -38,7 +39,8 @@ function Insights() {
       else if (e.type === "expense") { spent += v; byCat.set(e.category, (byCat.get(e.category) ?? 0) + v); }
     }
     const cats = [...byCat.entries()].sort((a, b) => b[1] - a[1]);
-    return { spent, earned, cats };
+    const pocket = spendByPocket(f.expenses.filter((e) => { const d = new Date(e.date); return d.getFullYear() === y && d.getMonth() === m; }), toBase);
+    return { spent, earned, cats, pocket };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [f.expenses, month, f.currency]);
 
@@ -95,6 +97,23 @@ function Insights() {
           <p className="mt-1 text-xs text-muted-foreground">{data.earned > 0 ? `${Math.round(savingsRate)}% savings rate` : "No income logged"}</p>
         </Card>
       </div>
+
+      {/* cash vs card */}
+      {data.spent > 0 && (
+        <div className="mt-3 px-5">
+          <Card>
+            <p className="text-xs font-semibold text-muted-foreground">Cash vs account spending</p>
+            <div className="mt-2 flex h-2.5 overflow-hidden rounded-full bg-muted">
+              <div className="bg-accent" style={{ width: `${(data.pocket.cash / data.spent) * 100}%` }} />
+              <div className="bg-primary" style={{ width: `${(data.pocket.account / data.spent) * 100}%` }} />
+            </div>
+            <div className="mt-2 flex justify-between text-xs">
+              <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-accent" />Cash {money(data.pocket.cash)}</span>
+              <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-primary" />Account {money(data.pocket.account)}</span>
+            </div>
+          </Card>
+        </div>
+      )}
 
       {/* top category callout */}
       {top && (

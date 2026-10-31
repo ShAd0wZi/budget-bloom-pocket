@@ -202,6 +202,7 @@ function Settings() {
 
         <Section icon={<Bell className="h-5 w-5 text-primary" />} title="Notifications">
           <Row label="Budget alerts" hint="Warn when a category passes its limit" control={<Switch checked={f.budgetAlerts} onCheckedChange={(v) => f.set({ budgetAlerts: v })} aria-label="Budget alerts" />} />
+          <Row label="Low balance warning" hint={`Warn when cash or account drops below this (${f.currency}, 0 = off)`} control={<input aria-label="Low balance warning amount" inputMode="decimal" defaultValue={f.lowBalance || ""} placeholder="0" onBlur={(e) => f.set({ lowBalance: Math.max(0, parseFloat(e.target.value) || 0) })} className="w-24 rounded-xl border bg-background px-3 py-1.5 text-right text-sm" />} />
         </Section>
         </TabsContent>
         <TabsContent value="budgets">
