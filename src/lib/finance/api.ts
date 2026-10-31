@@ -12,7 +12,7 @@ export interface BackendAllData {
   subscriptions: Subscription[];
   splits: Split[];
   budgets: Record<string, Record<string, number>>;
-  monthlyBudget?: number;
+  monthlyBudget?: number | undefined;
   user?: {
     id?: string;
     email?: string;
