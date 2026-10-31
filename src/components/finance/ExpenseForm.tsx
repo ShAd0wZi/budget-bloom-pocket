@@ -159,7 +159,16 @@ export function ExpenseForm() {
               </Popover>
             </div>
             <div className="space-y-2">
-              <Label>Payment</Label>
+              <Label>{type === "transfer" ? "Move to" : "Payment"}</Label>
+              {type === "transfer" ? (
+                <Select value={method === "Cash" ? "Cash" : "Card"} onValueChange={setMethod}>
+                  <SelectTrigger aria-label="Move money to"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Cash">Cash (withdraw from account)</SelectItem>
+                    <SelectItem value="Card">Account (deposit cash)</SelectItem>
+                  </SelectContent>
+                </Select>
+              ) : (
               <Select value={method} onValueChange={setMethod}>
                 <SelectTrigger aria-label="Payment method"><SelectValue /></SelectTrigger>
                 <SelectContent>{PAYMENT_METHODS.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
