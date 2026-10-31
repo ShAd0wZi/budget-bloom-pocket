@@ -173,6 +173,7 @@ export function ExpenseForm() {
                 <SelectTrigger aria-label="Payment method"><SelectValue /></SelectTrigger>
                 <SelectContent>{PAYMENT_METHODS.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent>
               </Select>
+              )}
             </div>
           </div>
 
