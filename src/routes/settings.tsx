@@ -108,7 +108,7 @@ function Settings() {
               <SelectTrigger aria-label="Currency"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {CURRENCIES.map((c) => (
-                  <SelectItem key={c.code} value={c.code}>{c.code} · {c.name} ({c.symbol})</SelectItem>
+                  <SelectItem key={c.code} value={c.code}>{c.code} ({c.symbol})</SelectItem>
                 ))}
               </SelectContent>
             </Select>

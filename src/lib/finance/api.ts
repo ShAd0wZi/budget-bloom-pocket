@@ -12,7 +12,7 @@ export interface BackendAllData {
   subscriptions: Subscription[];
   splits: Split[];
   budgets: Record<string, Record<string, number>>;
-  monthlyBudget?: number;
+  monthlyBudget?: number | undefined;
   user?: {
     id?: string;
     email?: string;
@@ -22,7 +22,7 @@ export interface BackendAllData {
     biometrics_enabled?: boolean;
     monthly_budget?: number;
   } | null;
-  categories?: Array<{ id: string; name: string; icon: string; color: string }>;
+  categories?: Array<{ id: string; name: string; icon: string; color: string }> | undefined;
   timestamp: string;
 }
 

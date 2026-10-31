@@ -8,6 +8,7 @@ import {
 import { useFinance, haptic } from "@/lib/finance/store";
 import { sortByDateDesc, getCategory } from "@/lib/finance/data";
 import { Card, CategoryIcon, PageHeader, useMoney } from "@/components/finance/ui";
+import { BalanceCard } from "@/components/finance/BalanceCard";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -107,6 +108,8 @@ function Home() {
           </div>
         </section>
       </div>
+
+      <div className="mt-5 px-5"><BalanceCard /></div>
 
       {/* quick actions */}
       <div className="mt-5 px-5">
