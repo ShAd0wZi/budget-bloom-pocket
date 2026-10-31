@@ -29,7 +29,7 @@ const KEY = 'ledgerly-v1';
 const PROFILES_KEY = 'ledgerly-profiles-v2';
 
 function defaults(): Persisted {
-  const envUrl = typeof import.meta !== 'undefined' && import.meta.env ? (import.meta.env.VITE_APPS_SCRIPT_URL as string | undefined) : undefined;
+  const envUrl = typeof import.meta !== 'undefined' && import.meta.env ? (import.meta.env['VITE_APPS_SCRIPT_URL'] as string | undefined) : undefined;
   const initialBackendUrl = (envUrl || '').trim();
   return {
     profileId: uid(), setupCompleted: false, passwordHash: '', passwordSalt: '', userName: 'User',
@@ -53,7 +53,7 @@ function useFinanceState() {
   const [online, setOnline] = useState(true);
 
   const getBackendUrl = (override?: string) => {
-    const envUrl = typeof import.meta !== 'undefined' && import.meta.env ? (import.meta.env.VITE_APPS_SCRIPT_URL as string | undefined) : undefined;
+    const envUrl = typeof import.meta !== 'undefined' && import.meta.env ? (import.meta.env['VITE_APPS_SCRIPT_URL'] as string | undefined) : undefined;
     return (override || s.backendUrl || envUrl || '').trim();
   };
 
