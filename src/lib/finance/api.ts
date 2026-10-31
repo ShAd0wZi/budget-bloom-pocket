@@ -22,7 +22,7 @@ export interface BackendAllData {
     biometrics_enabled?: boolean;
     monthly_budget?: number;
   } | null;
-  categories?: Array<{ id: string; name: string; icon: string; color: string }>;
+  categories?: Array<{ id: string; name: string; icon: string; color: string }> | undefined;
   timestamp: string;
 }
 
