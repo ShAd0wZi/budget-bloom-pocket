@@ -47,9 +47,16 @@ export function ExpenseForm() {
   useEffect(() => {
     if (!f.formOpen.open) return;
     const e = editing;
-    setSmart(""); setAmount(e ? String(e.amount) : ""); setCurrency(e?.currency ?? f.currency);
-    setCategory(e?.category ?? "food"); setTitle(e?.title ?? ""); setNote(e?.note ?? "");
-    setDate(e ? new Date(e.date) : new Date()); setType(e?.type ?? "expense"); setMethod(e?.paymentMethod ?? "Card"); setReceipt(e?.receipt);
+    setSmart("");
+    setAmount(e ? String(e.amount) : "");
+    setCurrency(e?.currency ?? f.currency);
+    setCategory(e?.category ?? (f.formOpen.initialType === "transfer" ? "other" : "food"));
+    setTitle(e?.title ?? "");
+    setNote(e?.note ?? "");
+    setDate(e ? new Date(e.date) : new Date());
+    setType(e?.type ?? f.formOpen.initialType ?? "expense");
+    setMethod(e?.paymentMethod ?? "Card");
+    setReceipt(e?.receipt);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [f.formOpen]);
 
@@ -59,8 +66,13 @@ export function ExpenseForm() {
     if (r.title) setTitle(r.title);
     if (r.category) setCategory(r.category);
     if (r.currency) setCurrency(r.currency);
+    if (r.type) setType(r.type);
+    if (r.type === "transfer") {
+      if (/cash/i.test(text)) setMethod("Cash");
+      else if (/card|account|bank/i.test(text)) setMethod("Card");
+    }
     if (r.amount !== undefined || r.title) { haptic(10); toast.success("Filled from your text"); }
-    else toast.error("Try something like “45 coffee with team”");
+    else toast.error("Try something like “45 coffee with team” or “transfer 50 to cash”");
   };
 
   const voice = () => {
@@ -86,9 +98,26 @@ export function ExpenseForm() {
     if (!num || num <= 0) { toast.error("Enter an amount greater than 0"); return; }
     setBusy(true);
     await new Promise((r) => setTimeout(r, 350));
-    const cat = CATEGORIES.find((c) => c.id === category)!;
-    f.saveExpense({ id: editing?.id, amount: num, currency, category, title: title.trim() || cat.label, note: note.trim(), date: date.toISOString(), type, paymentMethod: method, receipt });
-    setBusy(false); haptic([10, 30, 10]); f.closeForm();
+    const cat = CATEGORIES.find((c) => c.id === category) ?? CATEGORIES[CATEGORIES.length - 1]!;
+    const defaultTitle =
+      type === "transfer"
+        ? (method === "Cash" ? "Transfer to Cash" : "Transfer to Account")
+        : cat.label;
+    f.saveExpense({
+      id: editing?.id,
+      amount: num,
+      currency,
+      category: type === "transfer" ? "other" : category,
+      title: title.trim() || defaultTitle,
+      note: note.trim(),
+      date: date.toISOString(),
+      type,
+      paymentMethod: method,
+      receipt,
+    });
+    setBusy(false);
+    haptic([10, 30, 10]);
+    f.closeForm();
     toast.success(editing ? "Changes saved" : `${type === "income" ? "Income" : type === "transfer" ? "Transfer" : "Expense"} logged`);
   };
 
@@ -96,15 +125,25 @@ export function ExpenseForm() {
     <Drawer open={f.formOpen.open} onOpenChange={(o) => !o && f.closeForm()}>
       <DrawerContent className="max-h-[94vh]">
         <DrawerHeader className="text-left">
-          <DrawerTitle className="font-display text-xl">{editing ? "Edit entry" : "Log expense"}</DrawerTitle>
-          <DrawerDescription>Type naturally or fill in the details.</DrawerDescription>
+          <DrawerTitle className="font-display text-xl">
+            {editing
+              ? (type === "transfer" ? "Edit transfer" : type === "income" ? "Edit income" : "Edit expense")
+              : (type === "transfer" ? "Move money" : type === "income" ? "Log income" : "Log expense")}
+          </DrawerTitle>
+          <DrawerDescription>
+            {type === "transfer"
+              ? "Transfer money between your cash and account."
+              : type === "income"
+                ? "Record money received."
+                : "Type naturally or fill in the details."}
+          </DrawerDescription>
         </DrawerHeader>
         <div className="space-y-5 overflow-y-auto px-4 pb-6">
           {/* smart bar */}
           <div className="flex items-center gap-2 rounded-2xl border bg-muted/50 p-1.5 pl-3">
             <Sparkles className="h-4 w-4 shrink-0 text-primary" />
             <input value={smart} onChange={(e) => setSmart(e.target.value)} onKeyDown={(e) => e.key === "Enter" && applySmart(smart)}
-              placeholder="45 coffee with team" aria-label="Smart input" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+              placeholder={type === "transfer" ? "e.g. transfer 50 to cash" : "45 coffee with team"} aria-label="Smart input" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
             <Button size="icon" variant="ghost" className={cn("rounded-xl", listening && "animate-pulse text-destructive")} onClick={voice} aria-label="Voice input"><Mic className="h-4 w-4" /></Button>
             <Button size="sm" className="rounded-xl" onClick={() => applySmart(smart)} disabled={!smart.trim()}>Fill</Button>
           </div>
@@ -132,19 +171,40 @@ export function ExpenseForm() {
             )}
           </div>
 
-          <div className="space-y-2"><Label htmlFor="title">Name</Label><Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="What was it?" /></div>
+          <div className="space-y-2">
+            <Label htmlFor="title">Name</Label>
+            <Input
+              id="title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={
+                type === "transfer"
+                  ? (method === "Cash" ? "Transfer to Cash (ATM)" : "Transfer to Account (Deposit)")
+                  : type === "income"
+                    ? "e.g. Salary, Freelance, Bonus"
+                    : "What was it?"
+              }
+            />
+          </div>
 
           {/* category grid */}
-          <div>
-            <Label>Category</Label>
-            <div className="mt-2 grid grid-cols-4 gap-2">
-              {CATEGORIES.map((c) => { const Icon = c.icon; const on = c.id === category; return (
-                <button key={c.id} onClick={() => { setCategory(c.id); haptic(5); }} aria-pressed={on}
-                  className={cn("flex flex-col items-center gap-1 rounded-2xl border p-2 text-[11px] font-medium transition active:scale-95", on ? "border-primary bg-primary/10" : "border-transparent bg-muted/60")}>
-                  <Icon className="h-5 w-5" style={{ color: c.color }} />{c.label}
-                </button>); })}
+          {type !== "transfer" ? (
+            <div>
+              <Label>Category</Label>
+              <div className="mt-2 grid grid-cols-4 gap-2">
+                {CATEGORIES.map((c) => { const Icon = c.icon; const on = c.id === category; return (
+                  <button key={c.id} onClick={() => { setCategory(c.id); haptic(5); }} aria-pressed={on}
+                    className={cn("flex flex-col items-center gap-1 rounded-2xl border p-2 text-[11px] font-medium transition active:scale-95", on ? "border-primary bg-primary/10" : "border-transparent bg-muted/60")}>
+                    <Icon className="h-5 w-5" style={{ color: c.color }} />{c.label}
+                  </button>); })}
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="flex items-center gap-2 rounded-2xl border border-primary/20 bg-primary/5 p-3 text-xs text-muted-foreground">
+              <ArrowRightLeft className="h-4 w-4 shrink-0 text-primary" />
+              <span>Internal transfer between your cash in hand and account / card.</span>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2">
@@ -198,7 +258,7 @@ export function ExpenseForm() {
           </div>
 
           <Button size="lg" className="h-14 w-full rounded-2xl text-base" onClick={save} disabled={busy}>
-            {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : editing ? "Save changes" : "Save"}
+            {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : editing ? "Save changes" : type === "transfer" ? "Move funds" : type === "income" ? "Save income" : "Save expense"}
           </Button>
         </div>
       </DrawerContent>

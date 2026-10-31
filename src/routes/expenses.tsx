@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { format, isToday, isYesterday } from "date-fns";
-import { Download, ReceiptText, Search, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, Download, ReceiptText, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useFinance, haptic } from "@/lib/finance/store";
 import { CATEGORIES, sortByDateDesc, toCSV, type Expense, type TxType } from "@/lib/finance/data";
@@ -159,18 +159,28 @@ function Expenses() {
             <Card className="divide-y p-0">
               {g.items.map((e) => {
                 const income = e.type === "income";
+                const isTransfer = e.type === "transfer";
+                const methodLabel = isTransfer
+                  ? (e.paymentMethod === "Cash" ? "Transfer to Cash" : "Transfer to Account")
+                  : e.paymentMethod;
                 return (
                   <div key={e.id} className="group flex items-center gap-3 p-4">
                     <button onClick={() => { haptic(5); f.openDetail(e); }} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                      <CategoryIcon id={e.category} />
+                      {isTransfer ? (
+                        <span aria-label="Transfer" className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-muted text-primary">
+                          <ArrowLeftRight className="h-5 w-5" />
+                        </span>
+                      ) : (
+                        <CategoryIcon id={e.category} />
+                      )}
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold">{e.title}</p>
                         <p className="truncate text-xs text-muted-foreground">
-                          {e.paymentMethod}{e.note ? ` · ${e.note}` : ""}{!e.synced && f.sheetConnected ? " · pending sync" : ""}
+                          {methodLabel}{e.note ? ` · ${e.note}` : ""}{!e.synced && f.sheetConnected ? " · pending sync" : ""}
                         </p>
                       </div>
-                      <p className={cn("shrink-0 text-sm font-bold", income ? "text-success" : e.type === "transfer" ? "text-muted-foreground" : "text-foreground")}>
-                        {income ? "+" : e.type === "transfer" ? "" : "−"}{money(e.amount, e.currency)}
+                      <p className={cn("shrink-0 text-sm font-bold", income ? "text-success" : isTransfer ? "text-muted-foreground" : "text-foreground")}>
+                        {income ? "+" : isTransfer ? "" : "−"}{money(e.amount, e.currency)}
                       </p>
                     </button>
                     <button

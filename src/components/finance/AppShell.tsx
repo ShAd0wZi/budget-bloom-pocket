@@ -1,11 +1,13 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Home, List, PieChart, Repeat, Settings, Plus, WifiOff, Wallet } from "lucide-react";
 import { useFinance, haptic } from "@/lib/finance/store";
+import { checkLaunchIntent } from "@/lib/finance/widget";
 import { LockScreen } from "./LockScreen";
 import { ExpenseForm } from "./ExpenseForm";
 import { ExpenseDetail } from "./ExpenseDetail";
 import { ProfileSetup } from "./ProfileSetup";
+import { GlancePill } from "./GlancePill";
 import { cn } from "@/lib/utils";
 
 const NAV = [
@@ -19,6 +21,18 @@ const NAV = [
 export function AppShell({ children }: { children: ReactNode }) {
   const f = useFinance();
   const loc = useLocation();
+
+  useEffect(() => {
+    if (!f.ready || f.locked || !f.setupCompleted) return;
+    void checkLaunchIntent().then((action) => {
+      if (action === "expense") {
+        f.openForm(undefined, "expense");
+      } else if (action === "transfer") {
+        f.openForm(undefined, "transfer");
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [f.ready, f.locked, f.setupCompleted]);
 
   if (!f.ready) {
     return (
@@ -37,6 +51,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <WifiOff className="h-3.5 w-3.5" /> Offline — changes saved on this device
         </div>
       )}
+      <GlancePill />
       {children}
       <ExpenseForm />
       <ExpenseDetail />

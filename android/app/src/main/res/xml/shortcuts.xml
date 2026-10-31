@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_expense"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_plus"
+        android:shortcutShortLabel="@string/shortcut_expense_short"
+        android:shortcutLongLabel="@string/shortcut_expense_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.shad0wzi.budgetbloom"
+            android:targetClass="com.shad0wzi.budgetbloom.MainActivity"
+            android:data="ledgerly://action/expense" />
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_transfer"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_transfer"
+        android:shortcutShortLabel="@string/shortcut_transfer_short"
+        android:shortcutLongLabel="@string/shortcut_transfer_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.shad0wzi.budgetbloom"
+            android:targetClass="com.shad0wzi.budgetbloom.MainActivity"
+            android:data="ledgerly://action/transfer" />
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_profiles"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_user"
+        android:shortcutShortLabel="@string/shortcut_profiles_short"
+        android:shortcutLongLabel="@string/shortcut_profiles_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.shad0wzi.budgetbloom"
+            android:targetClass="com.shad0wzi.budgetbloom.MainActivity"
+            android:data="ledgerly://action/profiles" />
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+</shortcuts>

@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState, useRef, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { makeSeed, uid, advanceDue, lockoutMs, MAX_ATTEMPTS, type Expense, type Subscription, type Split } from './data';
+import { makeSeed, uid, advanceDue, lockoutMs, MAX_ATTEMPTS, convert, fmt, type Expense, type Subscription, type Split, type TxType } from './data';
+import { computeBalances } from './balances';
+import { syncNativeWidget } from './widget';
 import { createCredential, passwordDigest, validateSetup, removeSplit, type ProfileSetup } from './profiles';
 import {
   fetchAllBackendData,
@@ -20,7 +22,7 @@ export type Theme = 'dark' | 'light' | 'system';
 export type Persisted = {
   profileId: string; setupCompleted: boolean; passwordHash: string; passwordSalt: string;
   userName: string; email: string; currency: string; theme: Theme; pin: string | null;
-  biometric: boolean; budgetAlerts: boolean; lowBalance: number; sheetConnected: boolean; sheetName: string;
+  biometric: boolean; budgetAlerts: boolean; lowBalance: number; glancePill: boolean; sheetConnected: boolean; sheetName: string;
   backendUrl: string; lastSync: string | null; monthlyBudget: number;
   budgets: Record<string, Record<string, number>>; expenses: Expense[];
   subscriptions: Subscription[]; splits: Split[]; failedAttempts: number; lockedUntil: number;
@@ -34,7 +36,7 @@ function defaults(): Persisted {
   return {
     profileId: uid(), setupCompleted: false, passwordHash: '', passwordSalt: '', userName: 'User',
     email: 'user@example.com', currency: 'USD', theme: 'dark', pin: '1234', biometric: false,
-    budgetAlerts: true, lowBalance: 0, sheetConnected: Boolean(initialBackendUrl), sheetName: initialBackendUrl ? 'Google Sheets · Code.gs' : '',
+    budgetAlerts: true, lowBalance: 0, glancePill: true, sheetConnected: Boolean(initialBackendUrl), sheetName: initialBackendUrl ? 'Google Sheets · Code.gs' : '',
     backendUrl: initialBackendUrl, lastSync: null,
     monthlyBudget: 3000, budgets: {}, ...makeSeed(), failedAttempts: 0, lockedUntil: 0,
   };
@@ -48,7 +50,7 @@ function useFinanceState() {
   const [locked, setLocked] = useState(true);
   const [creatingProfile, setCreatingProfile] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
-  const [formOpen, setFormOpen] = useState<{ open: boolean; expense?: Expense | undefined }>({ open: false });
+  const [formOpen, setFormOpen] = useState<{ open: boolean; expense?: Expense | undefined; initialType?: TxType | undefined }>({ open: false });
   const [syncing, setSyncing] = useState(false);
   const [online, setOnline] = useState(true);
 
@@ -90,6 +92,31 @@ function useFinanceState() {
     const apply = () => document.documentElement.classList.toggle('dark', s.theme === 'dark' || (s.theme === 'system' && mq.matches));
     apply(); mq.addEventListener('change', apply); return () => mq.removeEventListener('change', apply);
   }, [s.theme, ready]);
+
+  // Sync snapshot to native Android Home Screen Widget
+  useEffect(() => {
+    if (!ready || !s.setupCompleted) return;
+    const now = new Date();
+    const y = now.getFullYear(), m = now.getMonth();
+    let spent = 0;
+    for (const e of s.expenses) {
+      const d = new Date(e.date);
+      if (d.getFullYear() === y && d.getMonth() === m && e.type === 'expense') {
+        spent += convert(e.amount, e.currency, s.currency);
+      }
+    }
+    const b = computeBalances(s.expenses, (amt, cur) => convert(amt, cur, s.currency));
+    const budgetPct = s.monthlyBudget > 0 ? `${Math.round((spent / s.monthlyBudget) * 100)}% of budget` : 'No budget set';
+    const month = now.toLocaleDateString('en-US', { month: 'short' });
+
+    void syncNativeWidget({
+      spent: fmt(spent, s.currency),
+      cash: fmt(b.cash, s.currency),
+      account: fmt(b.account, s.currency),
+      budgetPct,
+      month,
+    });
+  }, [s.expenses, s.currency, s.monthlyBudget, ready, s.setupCompleted]);
 
   // Auto-sync: push pending changes to Google Sheets shortly after any change, on unlock, when back online, and every minute while pending.
   const syncRef = useRef<(u?: string, q?: boolean) => Promise<void>>(async () => {});
@@ -144,7 +171,7 @@ function useFinanceState() {
       setS(target); setLocked(true); setCreatingProfile(false); setDetailId(null); setFormOpen({ open: false });
     },
     openDetail: (expense: Expense) => setDetailId(expense.id), closeDetail: () => setDetailId(null),
-    openForm: (expense?: Expense) => { setDetailId(null); setFormOpen({ open: true, expense }); },
+    openForm: (expense?: Expense, initialType?: TxType) => { setDetailId(null); setFormOpen({ open: true, expense, initialType }); },
     closeForm: () => setFormOpen({ open: false }),
     saveExpense: (x: Omit<Expense, 'id' | 'synced'> & { id?: string | undefined }) => {
       const id = x.id || uid();
@@ -196,7 +223,8 @@ function useFinanceState() {
       }
     },
     renewSub: (id: string) => {
-      const sub = s.subscriptions.find(v => v.id === id); if (!sub) return;
+      const sub = s.subscriptions.find(v => v.id === id); if (!sub) return null;
+      const prevDue = sub.nextDue;
       const nextDue = advanceDue(sub.nextDue, sub.frequency);
       const updatedSub = { ...sub, nextDue };
       const exp: Expense = { id: uid(), title: `${sub.name} renewal`, note: `Auto-logged ${sub.frequency} subscription`, amount: sub.amount, currency: s.currency, category: sub.category, date: new Date().toISOString(), type: 'expense', paymentMethod: 'Card', synced: false };
@@ -205,6 +233,22 @@ function useFinanceState() {
       if (url && typeof navigator !== 'undefined' && navigator.onLine) {
         saveRecurringBackend(url, updatedSub, s.profileId).catch(err => console.warn('Backend renewSub error:', err));
         saveExpenseBackend(url, exp, s.profileId, false).catch(err => console.warn('Backend renewSub expense error:', err));
+      }
+      return { subId: id, previousDue: prevDue, expenseId: exp.id, subName: sub.name };
+    },
+    undoRenewSub: (subId: string, previousDue: string, expenseId: string) => {
+      setS(p => ({
+        ...p,
+        expenses: p.expenses.filter(e => e.id !== expenseId),
+        subscriptions: p.subscriptions.map(v => v.id === subId ? { ...v, nextDue: previousDue } : v),
+      }));
+      const url = getBackendUrl();
+      if (url && typeof navigator !== 'undefined' && navigator.onLine) {
+        deleteExpenseBackend(url, expenseId, s.profileId).catch(err => console.warn('Backend undoRenewSub error:', err));
+        const sub = s.subscriptions.find(v => v.id === subId);
+        if (sub) {
+          saveRecurringBackend(url, { ...sub, nextDue: previousDue }, s.profileId).catch(err => console.warn('Backend undoRenewSub error:', err));
+        }
       }
     },
     addSplit: (x: Omit<Split, 'id' | 'settled'>) => {
@@ -334,6 +378,51 @@ function useFinanceState() {
     reset: () => {
       localStorage.removeItem(KEY); localStorage.removeItem(PROFILES_KEY); profilesRef.current = [];
       setProfiles([]); setS(defaults()); setLocked(true); setCreatingProfile(false); setDetailId(null); setFormOpen({ open: false });
+    },
+    exportBackup: () => {
+      const data = {
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        appName: 'Ledgerly',
+        activeId: s.profileId,
+        profiles: profilesRef.current.length > 0 ? profilesRef.current : [s],
+      };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ledgerly-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    },
+    restoreBackup: (input: string | object): boolean => {
+      try {
+        const backup = typeof input === 'string' ? JSON.parse(input) : input;
+        if (!backup || typeof backup !== 'object') return false;
+        let list: Persisted[] = [];
+        let activeId = '';
+        if (Array.isArray(backup.profiles) && backup.profiles.length > 0) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          list = backup.profiles.map((p: any) => ({ ...defaults(), ...p }));
+          activeId = backup.activeId || list[0].profileId;
+        } else if (Array.isArray(backup.expenses)) {
+          const single = { ...defaults(), ...backup };
+          list = [single];
+          activeId = single.profileId;
+        } else {
+          return false;
+        }
+        const active = list.find(p => p.profileId === activeId) ?? list[0];
+        if (!active) return false;
+        localStorage.setItem(PROFILES_KEY, JSON.stringify({ activeId: active.profileId, profiles: list }));
+        profilesRef.current = list;
+        setProfiles(list);
+        setS(active);
+        return true;
+      } catch (err) {
+        console.error('Failed to restore backup:', err);
+        return false;
+      }
     },
   };
   syncRef.current = actions.sync;

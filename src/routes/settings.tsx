@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { format } from "date-fns";
 import {
   Bell, CloudUpload, Download, FileSpreadsheet, Fingerprint, KeyRound,
-  Lock, Moon, Palette, ShieldCheck, Sun, SunMoon, Trash2, User, CheckCircle2,
+  Lock, Moon, Palette, ShieldCheck, Sun, SunMoon, Target, Trash2, Upload, User, CheckCircle2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useFinance, haptic, type Theme } from "@/lib/finance/store";
@@ -62,10 +62,35 @@ function Row({ label, hint, control }: { label: string; hint?: string; control: 
 
 function Settings() {
   const f = useFinance();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [pinDraft, setPinDraft] = useState("");
   const [connectModalOpen, setConnectModalOpen] = useState(false);
+  const [monthlyBudgetDraft, setMonthlyBudgetDraft] = useState(String(f.monthlyBudget || ""));
+  const [lowBalanceDraft, setLowBalanceDraft] = useState(String(f.lowBalance || ""));
   const monthKey = format(new Date(), "yyyy-MM");
   const budgets = f.budgets[monthKey] ?? {};
+
+  const handleRestoreFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const text = event.target?.result as string;
+        const ok = f.restoreBackup(text);
+        if (ok) {
+          haptic([10, 30, 10]);
+          toast.success("Backup restored successfully!");
+        } else {
+          toast.error("Invalid backup file. Please select a valid Ledgerly JSON backup.");
+        }
+      } catch {
+        toast.error("Failed to parse backup file.");
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  };
 
   const setBudget = (cat: string, v: string) => {
     const num = parseFloat(v);
@@ -137,6 +162,13 @@ function Settings() {
               );
             })}
           </div>
+          <div className="border-t pt-3">
+            <Row
+              label="In-app balance pill"
+              hint="Sticky balance capsule on other tabs"
+              control={<Switch checked={f.glancePill} onCheckedChange={(v) => f.set({ glancePill: v })} aria-label="In-app balance pill" />}
+            />
+          </div>
         </Section>
 
         {/* security */}
@@ -202,20 +234,58 @@ function Settings() {
 
         <Section icon={<Bell className="h-5 w-5 text-primary" />} title="Notifications">
           <Row label="Budget alerts" hint="Warn when a category passes its limit" control={<Switch checked={f.budgetAlerts} onCheckedChange={(v) => f.set({ budgetAlerts: v })} aria-label="Budget alerts" />} />
-          <Row label="Low balance warning" hint={`Warn when cash or account drops below this (${f.currency}, 0 = off)`} control={<input aria-label="Low balance warning amount" inputMode="decimal" defaultValue={f.lowBalance || ""} placeholder="0" onBlur={(e) => f.set({ lowBalance: Math.max(0, parseFloat(e.target.value) || 0) })} className="w-24 rounded-xl border bg-background px-3 py-1.5 text-right text-sm" />} />
+          <Row
+            label="Low balance warning"
+            hint={`Warn when cash or account drops below this (${f.currency}, 0 = off)`}
+            control={
+              <input
+                aria-label="Low balance warning amount"
+                inputMode="decimal"
+                value={lowBalanceDraft}
+                placeholder="0"
+                onChange={(e) => {
+                  const val = e.target.value.replace(/[^\d.]/g, "");
+                  setLowBalanceDraft(val);
+                }}
+                onBlur={() => {
+                  const num = Math.max(0, parseFloat(lowBalanceDraft) || 0);
+                  f.set({ lowBalance: num });
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    const num = Math.max(0, parseFloat(lowBalanceDraft) || 0);
+                    f.set({ lowBalance: num });
+                    toast.success("Low balance alert set");
+                    (e.target as HTMLElement).blur();
+                  }
+                }}
+                className="w-24 rounded-xl border bg-background px-3 py-1.5 text-right text-sm outline-none focus:ring-2 focus:ring-ring"
+              />
+            }
+          />
         </Section>
         </TabsContent>
         <TabsContent value="budgets">
         {/* budgets */}
-        <Section icon={<Bell className="h-5 w-5 text-primary" />} title="Budgets">
+        <Section icon={<Target className="h-5 w-5 text-primary" />} title="Budgets">
           <div className="space-y-2">
             <Label htmlFor="mbudget">Monthly budget ({f.currency})</Label>
             <Input
               id="mbudget"
               inputMode="decimal"
-              value={String(f.monthlyBudget)}
+              value={monthlyBudgetDraft}
+              placeholder="0.00"
               onChange={(e) => {
-                const val = parseFloat(e.target.value) || 0;
+                const clean = e.target.value.replace(/[^\d.]/g, "");
+                setMonthlyBudgetDraft(clean);
+                const val = parseFloat(clean);
+                if (Number.isFinite(val) && val >= 0) {
+                  f.syncProfile({ monthlyBudget: val });
+                }
+              }}
+              onBlur={() => {
+                const val = Math.max(0, parseFloat(monthlyBudgetDraft) || 0);
+                setMonthlyBudgetDraft(String(val));
                 f.syncProfile({ monthlyBudget: val });
               }}
             />
@@ -301,6 +371,36 @@ function Settings() {
               </Button>
             }
           />
+
+          <div className="space-y-2 pt-2">
+            <p className="text-xs font-semibold uppercase text-muted-foreground">Offline Backup & Restore</p>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                variant="outline"
+                className="w-full text-xs"
+                onClick={() => {
+                  f.exportBackup();
+                  toast.success("JSON backup downloaded");
+                }}
+              >
+                <Download className="mr-1.5 h-3.5 w-3.5" /> Export JSON
+              </Button>
+              <Button
+                variant="outline"
+                className="w-full text-xs"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload className="mr-1.5 h-3.5 w-3.5" /> Restore JSON
+              </Button>
+            </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={handleRestoreFile}
+            />
+          </div>
 
           <Button variant="outline" className="w-full" onClick={() => { exportCSV(sortByDateDesc(f.expenses)); toast.success("CSV exported"); }}>
             <Download className="h-4 w-4" /> Export all data as CSV

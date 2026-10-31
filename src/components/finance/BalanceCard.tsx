@@ -19,7 +19,7 @@ export function BalanceCard() {
       <div className="mb-3 flex items-center justify-between">
         <h2 className="flex items-center gap-2 font-display text-lg font-bold"><Wallet className="h-5 w-5 text-primary" /> Balances</h2>
         <button
-          onClick={() => { haptic(8); f.openForm(); }}
+          onClick={() => { haptic(8); f.openForm(undefined, "transfer"); }}
           className="flex items-center gap-1 rounded-xl px-2 py-1 text-xs font-semibold text-primary transition active:scale-95"
         >
           <ArrowLeftRight className="h-3.5 w-3.5" /> Move money

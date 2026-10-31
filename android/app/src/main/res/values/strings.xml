@@ -4,4 +4,22 @@
     <string name="title_activity_main">Ledgerly</string>
     <string name="package_name">com.shad0wzi.budgetbloom</string>
     <string name="custom_url_scheme">com.shad0wzi.budgetbloom</string>
+
+    <!-- App Shortcuts -->
+    <string name="shortcut_expense_short">Log Expense</string>
+    <string name="shortcut_expense_long">Log a new expense</string>
+    <string name="shortcut_transfer_short">Move Money</string>
+    <string name="shortcut_transfer_long">Transfer between Cash and Account</string>
+    <string name="shortcut_profiles_short">Switch Profile</string>
+    <string name="shortcut_profiles_long">Switch active profile</string>
+
+    <!-- Widget Strings -->
+    <string name="widget_name">Ledgerly Balance</string>
+    <string name="widget_description">Glance at cash, account balances, and quick actions</string>
+    <string name="widget_default_spent">$0.00</string>
+    <string name="widget_spent_label">Spent this month</string>
+    <string name="widget_default_cash">Cash $0.00</string>
+    <string name="widget_default_account">Account $0.00</string>
+    <string name="widget_action_expense">+ Expense</string>
+    <string name="widget_action_transfer">⇄ Move Money</string>
 </resources>

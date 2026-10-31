@@ -80,6 +80,24 @@ export function LockScreen() {
   const showPad = mode === "unlock" || mode === "new-pin" || mode === "confirm-pin";
   const title = mode === "new-pin" ? "Create a new PIN" : mode === "confirm-pin" ? "Confirm your new PIN" : `Welcome back, ${f.userName}`;
 
+  useEffect(() => {
+    if (!showPad || lockedFor > 0) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const activeTag = document.activeElement?.tagName?.toLowerCase();
+      if (activeTag === "input" || activeTag === "textarea") return;
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        press(e.key);
+      } else if (e.key === "Backspace") {
+        e.preventDefault();
+        haptic(5);
+        setPin((p) => p.slice(0, -1));
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showPad, lockedFor, pin, mode, newPin]);
+
   if (!hasPin && mode === "unlock") {
     return (
       <Shell>

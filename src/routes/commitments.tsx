@@ -1,7 +1,7 @@
-﻿import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { format } from "date-fns";
-import { Check, HandCoins, Pencil, Plus, RefreshCw, Repeat, Trash2, Users } from "lucide-react";
+import { AlertTriangle, Check, HandCoins, Pencil, Plus, RefreshCw, Repeat, Send, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { useFinance, haptic } from "@/lib/finance/store";
 import { CATEGORIES, type CategoryId, type Frequency, type Subscription } from "@/lib/finance/data";
@@ -44,6 +44,14 @@ function Commitments() {
 
   const owed = f.splits.filter((s) => !s.settled).reduce((a, s) => a + s.amount, 0);
   const sortedSubs = [...f.subscriptions].sort((a, b) => +new Date(a.nextDue) - +new Date(b.nextDue));
+  const renewingWithin7Days = useMemo(
+    () =>
+      sortedSubs.filter((s) => {
+        const days = Math.ceil((+new Date(s.nextDue) - Date.now()) / 86400000);
+        return days >= 0 && days <= 7;
+      }),
+    [sortedSubs],
+  );
 
   return (
     <div className="animate-rise">
@@ -75,6 +83,22 @@ function Commitments() {
         </Card>
       </div>
 
+      {renewingWithin7Days.length > 0 && (
+        <div className="mt-3 px-5">
+          <div className="flex items-center gap-2.5 rounded-2xl border border-warning/30 bg-warning/10 p-3 text-xs text-foreground">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
+            <div className="min-w-0 flex-1">
+              <span className="font-semibold text-warning">
+                {renewingWithin7Days.length} renewal{renewingWithin7Days.length > 1 ? "s" : ""} in the next 7 days:
+              </span>{" "}
+              <span className="text-muted-foreground truncate">
+                {renewingWithin7Days.map((s) => `${s.name} (${money(s.amount)})`).join(", ")}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* subscriptions */}
       <div className="mt-6 px-5">
         <h2 className="mb-2 font-display text-lg font-bold">Subscriptions</h2>
@@ -84,7 +108,7 @@ function Commitments() {
           <Card className="divide-y p-0">
             {sortedSubs.map((s) => {
               const days = Math.ceil((+new Date(s.nextDue) - Date.now()) / 86400000);
-              const dueSoon = days <= 3;
+              const dueSoon = days <= 7;
               return (
                 <div key={s.id} className="flex items-center gap-3 p-4">
                   <CategoryIcon id={s.category} />
@@ -97,7 +121,21 @@ function Commitments() {
                   <p className="shrink-0 text-sm font-bold">{money(s.amount)}</p>
                   <div className="flex shrink-0 gap-0.5">
                     <button
-                      onClick={() => { haptic(8); f.renewSub(s.id); toast.success(`${s.name} renewed and logged`); }}
+                      onClick={() => {
+                        haptic(8);
+                        const res = f.renewSub(s.id);
+                        if (res) {
+                          toast.success(`${s.name} renewed and logged`, {
+                            action: {
+                              label: "Undo",
+                              onClick: () => {
+                                f.undoRenewSub(res.subId, res.previousDue, res.expenseId);
+                                toast("Renewal undone");
+                              },
+                            },
+                          });
+                        }
+                      }}
                       aria-label={`Mark ${s.name} as paid`}
                       className="grid h-9 w-9 place-items-center rounded-xl text-muted-foreground transition hover:bg-primary/10 hover:text-primary active:scale-90"
                     >
@@ -147,6 +185,25 @@ function Commitments() {
                   <p className="truncate text-xs text-muted-foreground">{s.note}</p>
                 </div>
                 <p className={cn("text-sm font-bold", s.settled && "text-muted-foreground line-through")}>{money(s.amount)}</p>
+                {!s.settled && (
+                  <button
+                    onClick={() => {
+                      haptic(5);
+                      const text = `Hey ${s.person}! Friendly reminder for our split on "${s.note || "our shared bill"}": your share is ${money(s.amount)}. You can transfer whenever you're free! 👍`;
+                      if (typeof navigator !== "undefined" && navigator.share) {
+                        navigator.share({ title: `Split with ${s.person}`, text }).catch(() => {});
+                      } else {
+                        window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+                      }
+                      toast.success(`Reminder ready for ${s.person}`);
+                    }}
+                    aria-label={`Send reminder to ${s.person}`}
+                    title={`Send reminder to ${s.person}`}
+                    className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border text-muted-foreground transition hover:bg-primary/10 hover:text-primary active:scale-90"
+                  >
+                    <Send className="h-4 w-4" />
+                  </button>
+                )}
                 <button
                   onClick={() => { haptic(8); f.toggleSplit(s.id); toast.success(s.settled ? "Marked as open" : `${s.person} settled up`); }}
                   aria-label={s.settled ? `Reopen split with ${s.person}` : `Mark ${s.person} as settled`}

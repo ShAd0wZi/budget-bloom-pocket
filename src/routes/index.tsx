@@ -2,13 +2,14 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { format } from "date-fns";
 import {
-  ArrowDownLeft, ArrowUpRight, CheckCircle2, ChevronLeft, ChevronRight, CloudUpload,
-  Repeat, Wallet,
+  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CheckCircle2, ChevronLeft, ChevronRight, CloudUpload,
+  Repeat, Sparkles, Wallet,
 } from "lucide-react";
 import { useFinance, haptic } from "@/lib/finance/store";
 import { sortByDateDesc, getCategory } from "@/lib/finance/data";
 import { Card, CategoryIcon, PageHeader, useMoney } from "@/components/finance/ui";
 import { BalanceCard } from "@/components/finance/BalanceCard";
+import { BankSmsDetector } from "@/components/finance/BankSmsDetector";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -51,6 +52,16 @@ function Home() {
   );
   const isThisMonth = format(month, "yyyy-MM") === format(new Date(), "yyyy-MM");
   const budgetPct = f.monthlyBudget > 0 ? (stats.spent / f.monthlyBudget) * 100 : 0;
+
+  const daysRemaining = useMemo(() => {
+    if (!isThisMonth) return 1;
+    const now = new Date();
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    return Math.max(1, daysInMonth - now.getDate() + 1);
+  }, [isThisMonth]);
+
+  const budgetRemaining = Math.max(0, f.monthlyBudget - stats.spent);
+  const safeToSpendToday = Math.round(budgetRemaining / daysRemaining);
 
   const shift = (n: number) => {
     haptic(5);
@@ -106,6 +117,17 @@ function Home() {
             </div>
             {budgetPct > 100 && <p className="mt-1.5 text-xs font-semibold text-accent">Over budget by {money(stats.spent - f.monthlyBudget)}</p>}
           </div>
+
+          {f.monthlyBudget > 0 && isThisMonth && (
+            <div className="mt-3.5 flex items-center justify-between rounded-2xl bg-white/10 px-3.5 py-2 text-xs">
+              <span className="flex items-center gap-1.5 opacity-85">
+                <Sparkles className="h-3.5 w-3.5 text-accent" /> Safe to spend today
+              </span>
+              <span className="font-display text-sm font-bold">
+                {stats.spent >= f.monthlyBudget ? "Budget reached" : `${money(safeToSpendToday)} / day`}
+              </span>
+            </div>
+          )}
         </section>
       </div>
 
@@ -153,12 +175,20 @@ function Home() {
           <Card className="divide-y p-0">
             {upcoming.map((s) => {
               const days = Math.ceil((+new Date(s.nextDue) - Date.now()) / 86400000);
+              const dueIn7Days = days >= 0 && days <= 7;
               return (
                 <div key={s.id} className="flex items-center gap-3 p-4">
                   <CategoryIcon id={s.category} size="sm" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{s.name}</p>
-                    <p className="text-xs text-muted-foreground">
+                    <div className="flex items-center gap-1.5">
+                      <p className="truncate text-sm font-semibold">{s.name}</p>
+                      {dueIn7Days && (
+                        <span className="rounded-full bg-warning/15 px-1.5 py-0.2 text-[10px] font-bold text-warning">
+                          {days === 0 ? "Today" : `${days}d`}
+                        </span>
+                      )}
+                    </div>
+                    <p className={cn("text-xs", dueIn7Days ? "font-semibold text-warning" : "text-muted-foreground")}>
                       {days <= 0 ? "Due today" : `in ${days} day${days === 1 ? "" : "s"}`} · {format(new Date(s.nextDue), "MMM d")}
                     </p>
                   </div>
@@ -180,20 +210,35 @@ function Home() {
           {recent.map((e) => {
             const c = getCategory(e.category);
             const income = e.type === "income";
+            const isTransfer = e.type === "transfer";
+            const categoryLabel = isTransfer
+              ? (e.paymentMethod === "Cash" ? "Transfer to Cash" : "Transfer to Account")
+              : c.label;
             return (
               <button key={e.id} onClick={() => { haptic(5); f.openDetail(e); }} className="flex w-full items-center gap-3 p-4 text-left transition active:bg-muted/50">
-                <CategoryIcon id={e.category} />
+                {isTransfer ? (
+                  <span aria-label="Transfer" className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-muted text-primary">
+                    <ArrowLeftRight className="h-5 w-5" />
+                  </span>
+                ) : (
+                  <CategoryIcon id={e.category} />
+                )}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold">{e.title}</p>
-                  <p className="truncate text-xs text-muted-foreground">{c.label} · {format(new Date(e.date), "MMM d")}{e.note ? ` · ${e.note}` : ""}</p>
+                  <p className="truncate text-xs text-muted-foreground">{categoryLabel} · {format(new Date(e.date), "MMM d")}{e.note ? ` · ${e.note}` : ""}</p>
                 </div>
-                <p className={cn("text-sm font-bold", income ? "text-success" : "text-foreground")}>
-                  {income ? "+" : "−"}{money(e.amount, e.currency)}
+                <p className={cn("text-sm font-bold", income ? "text-success" : isTransfer ? "text-muted-foreground" : "text-foreground")}>
+                  {income ? "+" : isTransfer ? "" : "−"}{money(e.amount, e.currency)}
                 </p>
               </button>
             );
           })}
         </Card>
+
+        {/* Bank SMS Detector */}
+        <div className="mt-3">
+          <BankSmsDetector />
+        </div>
       </div>
 
       <div className="mt-6 flex items-center justify-center gap-1.5 pb-2 text-xs text-muted-foreground">
