@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useLocation } from "@tanstack/react-router";
-import { ArrowLeftRight, Check, ChevronDown, ChevronUp, Sparkles, Wallet } from "lucide-react";
+import { ArrowLeftRight, Banknote, Check, ChevronDown, ChevronUp, CreditCard, Sparkles, Wallet } from "lucide-react";
 import { useFinance, haptic } from "@/lib/finance/store";
 import { computeBalances } from "@/lib/finance/balances";
 import { useMoney } from "./ui";
@@ -48,13 +48,13 @@ export function GlancePill() {
         className="flex items-center gap-2 rounded-full border border-border/80 bg-card/90 px-3.5 py-1.5 text-xs font-semibold shadow-card backdrop-blur-xl transition-all active:scale-95"
       >
         <span className="flex items-center gap-1 text-foreground">
-          <span className="text-[11px] text-muted-foreground">💵</span>
-          <span className={cn(b.cash < 0 && "text-destructive font-bold")}>{money(b.cash)}</span>
+          <Banknote className="h-3.5 w-3.5 text-primary" />
+          <span className={cn("tabular-nums", b.cash < 0 && "text-destructive font-bold")}>{money(b.cash)}</span>
         </span>
         <span className="h-3 w-[1px] bg-border" />
         <span className="flex items-center gap-1 text-foreground">
-          <span className="text-[11px] text-muted-foreground">💳</span>
-          <span className={cn(b.account < 0 && "text-destructive font-bold")}>{money(b.account)}</span>
+          <CreditCard className="h-3.5 w-3.5 text-primary" />
+          <span className={cn("tabular-nums", b.account < 0 && "text-destructive font-bold")}>{money(b.account)}</span>
         </span>
         {budgetPct !== null && (
           <>
@@ -89,11 +89,11 @@ export function GlancePill() {
           <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
             <div className="rounded-2xl bg-muted/60 p-2.5">
               <p className="text-muted-foreground">Cash in hand</p>
-              <p className={cn("mt-0.5 font-bold text-sm", b.cash < 0 && "text-destructive")}>{money(b.cash)}</p>
+              <p className={cn("mt-0.5 font-bold text-sm tabular-nums", b.cash < 0 && "text-destructive")}>{money(b.cash)}</p>
             </div>
             <div className="rounded-2xl bg-muted/60 p-2.5">
               <p className="text-muted-foreground">Account / card</p>
-              <p className={cn("mt-0.5 font-bold text-sm", b.account < 0 && "text-destructive")}>{money(b.account)}</p>
+              <p className={cn("mt-0.5 font-bold text-sm tabular-nums", b.account < 0 && "text-destructive")}>{money(b.account)}</p>
             </div>
           </div>
 
