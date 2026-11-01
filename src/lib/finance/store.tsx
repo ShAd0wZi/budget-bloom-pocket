@@ -404,7 +404,7 @@ function useFinanceState() {
         if (Array.isArray(backup.profiles) && backup.profiles.length > 0) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           list = backup.profiles.map((p: any) => ({ ...defaults(), ...p }));
-          activeId = backup.activeId || list[0].profileId;
+          activeId = backup.activeId || list[0]?.profileId || '';
         } else if (Array.isArray(backup.expenses)) {
           const single = { ...defaults(), ...backup };
           list = [single];
