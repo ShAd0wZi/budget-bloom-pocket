@@ -418,11 +418,78 @@ function useFinanceState() {
         profilesRef.current = list;
         setProfiles(list);
         setS(active);
+        setLocked(false);
+        setCreatingProfile(false);
+        setDetailId(null);
+        setFormOpen({ open: false });
         return true;
       } catch (err) {
         console.error('Failed to restore backup:', err);
         return false;
       }
+    },
+    restoreFromBackend: async (customUrl?: string, identifier?: string): Promise<{ success: boolean; name: string }> => {
+      const url = getBackendUrl(customUrl);
+      if (!url) throw new Error('Please provide a Google Apps Script Web App URL');
+      const id = (identifier || '').trim() || 'default_user';
+      const remote = await fetchAllBackendData(url, id);
+
+      const hasData = (remote.expenses && remote.expenses.length > 0) ||
+        (remote.subscriptions && remote.subscriptions.length > 0) ||
+        (remote.splits && remote.splits.length > 0) ||
+        Boolean(remote.user);
+
+      if (!hasData) {
+        throw new Error('No profile or records found in this Google Sheet');
+      }
+
+      const remoteUser = remote.user;
+      const userName = remoteUser?.name || 'User';
+      const userEmail = remoteUser?.email || (identifier && identifier.includes('@') ? identifier.trim() : 'user@example.com');
+      const currency = remoteUser?.default_currency || 'USD';
+      const pin = remoteUser?.pin_hash || '1234';
+      const biometric = Boolean(remoteUser?.biometrics_enabled);
+      const monthlyBudget = remote.monthlyBudget || remoteUser?.monthly_budget || 3000;
+      const profileId = remoteUser?.id || uid();
+
+      const restored: Persisted = {
+        ...defaults(),
+        profileId,
+        userName,
+        email: userEmail,
+        currency,
+        pin,
+        biometric,
+        monthlyBudget,
+        expenses: remote.expenses,
+        subscriptions: remote.subscriptions,
+        splits: remote.splits,
+        budgets: remote.budgets,
+        sheetConnected: true,
+        sheetName: 'Google Sheets · Cloud Backup',
+        backendUrl: url,
+        setupCompleted: true,
+        lastSync: new Date().toISOString(),
+        failedAttempts: 0,
+        lockedUntil: 0,
+      };
+
+      const others = profilesRef.current.filter(p => p.profileId !== profileId && p.email.toLowerCase() !== userEmail.toLowerCase());
+      const list = [...others, restored];
+      profilesRef.current = list;
+      setProfiles(list);
+      setS(restored);
+      try {
+        localStorage.setItem(PROFILES_KEY, JSON.stringify({ activeId: restored.profileId, profiles: list }));
+        localStorage.removeItem(KEY);
+      } catch (e) {
+        console.warn('Could not save restored profile to localStorage', e);
+      }
+      setLocked(false);
+      setCreatingProfile(false);
+      setDetailId(null);
+      setFormOpen({ open: false });
+      return { success: true, name: userName };
     },
   };
   syncRef.current = actions.sync;

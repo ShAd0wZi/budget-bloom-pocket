@@ -497,16 +497,28 @@ function getUser(userId) {
     return String(h).trim().toLowerCase().replace(/\s+/g, '_');
   });
   var idIndex = headers.indexOf("id");
+  var emailIndex = headers.indexOf("email");
 
   for (var i = 1; i < data.length; i++) {
     var row = data[i];
-    if (String(row[idIndex]) === String(userId) || (!row[idIndex] && userId === "default_user")) {
+    var matchId = String(row[idIndex]) === String(userId) || (!row[idIndex] && userId === "default_user");
+    var matchEmail = emailIndex !== -1 && userId && String(row[emailIndex]).toLowerCase().trim() === String(userId).toLowerCase().trim();
+    if (matchId || matchEmail) {
       var user = {};
       for (var h = 0; h < headers.length; h++) {
         user[headers[h]] = row[h];
       }
       return user;
     }
+  }
+
+  // If only one user exists in the sheet, return that user as default
+  if (data.length === 2) {
+    var singleUser = {};
+    for (var k = 0; k < headers.length; k++) {
+      singleUser[headers[k]] = data[1][k];
+    }
+    return singleUser;
   }
 
   return null;

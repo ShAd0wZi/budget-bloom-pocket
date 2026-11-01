@@ -110,4 +110,46 @@ describe('local profiles', () => {
     expect(await passwordDigest('test-only-password', credential.passwordSalt)).toBe(credential.passwordHash);
     expect(await passwordDigest('other-password', credential.passwordSalt)).not.toBe(credential.passwordHash);
   });
+
+  it('restores existing user profile and records from Google Sheets backend on clean install', async () => {
+    const fetchSpy = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        success: true,
+        user: {
+          id: 'user_123',
+          name: 'Alex Cloud',
+          email: 'alex@example.com',
+          default_currency: 'EUR',
+          pin_hash: '9999',
+        },
+        expenses: [
+          { id: 'exp_1', title: 'Restored Item', amount: 50, currency: 'EUR', category: 'food', date: '2026-10-15', type: 'expense' },
+        ],
+        recurring: [],
+        splits: [],
+        budgets: [],
+        timestamp: new Date().toISOString(),
+      }),
+    })) as unknown as typeof fetch;
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
+    await waitFor(() => expect(hook.result.current.ready).toBe(true));
+    expect(hook.result.current.setupCompleted).toBe(false);
+
+    await act(async () => {
+      const res = await hook.result.current.restoreFromBackend('https://script.google.com/macros/s/test-app/exec', 'alex@example.com');
+      expect(res.name).toBe('Alex Cloud');
+    });
+
+    expect(hook.result.current.setupCompleted).toBe(true);
+    expect(hook.result.current.userName).toBe('Alex Cloud');
+    expect(hook.result.current.email).toBe('alex@example.com');
+    expect(hook.result.current.currency).toBe('EUR');
+    expect(hook.result.current.pin).toBe('9999');
+    expect(hook.result.current.expenses).toHaveLength(1);
+    expect(hook.result.current.expenses[0].title).toBe('Restored Item');
+    expect(hook.result.current.locked).toBe(false);
+  });
 });
