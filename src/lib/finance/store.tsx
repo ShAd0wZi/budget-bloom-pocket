@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, useRef, type ReactNode } from 'react';
 import { toast } from 'sonner';
+import { calculateSmartBudget, type SmartBudgetResult } from './smartBudget';
 import { makeSeed, uid, advanceDue, lockoutMs, MAX_ATTEMPTS, convert, fmt, type Expense, type Subscription, type Split, type TxType } from './data';
 import { computeBalances } from './balances';
 import { syncNativeWidget } from './widget';
@@ -23,7 +24,7 @@ export type Persisted = {
   profileId: string; setupCompleted: boolean; passwordHash: string; passwordSalt: string;
   userName: string; email: string; currency: string; theme: Theme; pin: string | null;
   biometric: boolean; budgetAlerts: boolean; lowBalance: number; glancePill: boolean; sheetConnected: boolean; sheetName: string;
-  backendUrl: string; lastSync: string | null; monthlyBudget: number;
+  backendUrl: string; lastSync: string | null; monthlyBudget: number; autoBudget: boolean; budgetSpendingRatio: number;
   budgets: Record<string, Record<string, number>>; expenses: Expense[];
   subscriptions: Subscription[]; splits: Split[]; failedAttempts: number; lockedUntil: number;
 };
@@ -38,7 +39,7 @@ function defaults(): Persisted {
     email: 'user@example.com', currency: 'USD', theme: 'dark', pin: '1234', biometric: false,
     budgetAlerts: true, lowBalance: 0, glancePill: true, sheetConnected: Boolean(initialBackendUrl), sheetName: initialBackendUrl ? 'Google Sheets · Code.gs' : '',
     backendUrl: initialBackendUrl, lastSync: null,
-    monthlyBudget: 3000, budgets: {}, ...makeSeed(), failedAttempts: 0, lockedUntil: 0,
+    monthlyBudget: 3000, autoBudget: true, budgetSpendingRatio: 0.75, budgets: {}, ...makeSeed(), failedAttempts: 0, lockedUntil: 0,
   };
 }
 
@@ -177,10 +178,22 @@ function useFinanceState() {
       const id = x.id || uid();
       const expense: Expense = { ...x, id, synced: false };
       const isUpdate = Boolean(x.id && s.expenses.some(e => e.id === x.id));
-      setS(p => ({
-        ...p,
-        expenses: isUpdate ? p.expenses.map(e => e.id === x.id ? expense : e) : [expense, ...p.expenses]
-      }));
+      const isIncome = x.type === 'income' || (isUpdate && s.expenses.find(e => e.id === x.id)?.type === 'income');
+      setS(p => {
+        const nextExpenses = isUpdate ? p.expenses.map(e => e.id === x.id ? expense : e) : [expense, ...p.expenses];
+        let nextBudget = p.monthlyBudget;
+        if (p.autoBudget && isIncome) {
+          const smart = calculateSmartBudget(nextExpenses, p.subscriptions, p.currency, p.budgetSpendingRatio ?? 0.75);
+          if (smart.hasIncomeData && smart.recommendedBudget > 0) {
+            nextBudget = smart.recommendedBudget;
+          }
+        }
+        return {
+          ...p,
+          expenses: nextExpenses,
+          monthlyBudget: nextBudget,
+        };
+      });
       const url = getBackendUrl();
       if (url && typeof navigator !== 'undefined' && navigator.onLine) {
         saveExpenseBackend(url, expense, s.profileId, isUpdate)
@@ -194,7 +207,23 @@ function useFinanceState() {
       }
     },
     deleteExpense: (id: string) => {
-      setS(p => ({ ...p, expenses: p.expenses.filter(e => e.id !== id), splits: p.splits.map(sp => sp.expenseId === id ? { ...sp, expenseId: undefined } : sp) }));
+      const isIncome = s.expenses.find(e => e.id === id)?.type === 'income';
+      setS(p => {
+        const nextExpenses = p.expenses.filter(e => e.id !== id);
+        let nextBudget = p.monthlyBudget;
+        if (p.autoBudget && isIncome) {
+          const smart = calculateSmartBudget(nextExpenses, p.subscriptions, p.currency, p.budgetSpendingRatio ?? 0.75);
+          if (smart.hasIncomeData && smart.recommendedBudget > 0) {
+            nextBudget = smart.recommendedBudget;
+          }
+        }
+        return {
+          ...p,
+          expenses: nextExpenses,
+          monthlyBudget: nextBudget,
+          splits: p.splits.map(sp => sp.expenseId === id ? { ...sp, expenseId: undefined } : sp),
+        };
+      });
       const url = getBackendUrl();
       if (url && typeof navigator !== 'undefined' && navigator.onLine) {
         deleteExpenseBackend(url, id, s.profileId).catch(err => console.warn('Backend deleteExpense error:', err));
@@ -275,6 +304,39 @@ function useFinanceState() {
       if (url && typeof navigator !== 'undefined' && navigator.onLine) {
         deleteSplitBackend(url, id, s.profileId).catch(err => console.warn('Backend deleteSplit error:', err));
       }
+    },
+    applySmartBudget: (customRatio?: number): SmartBudgetResult => {
+      const ratio = customRatio ?? s.budgetSpendingRatio ?? 0.75;
+      const res = calculateSmartBudget(s.expenses, s.subscriptions, s.currency, ratio);
+      if (res.hasIncomeData && res.recommendedBudget > 0) {
+        setS(p => ({
+          ...p,
+          monthlyBudget: res.recommendedBudget,
+          budgetSpendingRatio: ratio,
+          autoBudget: true,
+        }));
+        const url = getBackendUrl();
+        if (url && typeof navigator !== 'undefined' && navigator.onLine) {
+          syncUserBackend(url, {
+            user_id: s.profileId,
+            monthlyBudget: res.recommendedBudget,
+          }).catch(err => console.warn('Backend syncUser error:', err));
+        }
+      }
+      return res;
+    },
+    setAutoBudget: (auto: boolean) => setS(p => ({ ...p, autoBudget: auto })),
+    setBudgetSpendingRatio: (ratio: number) => {
+      setS(p => {
+        let nextBudget = p.monthlyBudget;
+        if (p.autoBudget) {
+          const smart = calculateSmartBudget(p.expenses, p.subscriptions, p.currency, ratio);
+          if (smart.hasIncomeData && smart.recommendedBudget > 0) {
+            nextBudget = smart.recommendedBudget;
+          }
+        }
+        return { ...p, budgetSpendingRatio: ratio, monthlyBudget: nextBudget };
+      });
     },
     saveBudget: (category: string, month: string, limitAmount: number) => {
       setS(p => ({ ...p, budgets: { ...p.budgets, [month]: { ...p.budgets[month], [category]: limitAmount } } }));

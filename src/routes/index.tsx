@@ -106,7 +106,14 @@ function Home() {
           </div>
           <div className="mt-4">
             <div className="mb-1.5 flex justify-between text-xs opacity-90">
-              <span>Monthly budget</span>
+              <span className="flex items-center gap-1.5">
+                Monthly budget
+                {f.autoBudget && (
+                  <span className="inline-flex items-center gap-0.5 text-[10px] bg-white/20 px-1.5 py-0.5 rounded-full font-semibold">
+                    <Sparkles className="h-2.5 w-2.5 text-accent" /> Smart ({Math.round((f.budgetSpendingRatio ?? 0.75) * 100)}%)
+                  </span>
+                )}
+              </span>
               <span>{money(stats.spent)} / {money(f.monthlyBudget)}</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-white/15">

@@ -1,14 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { format } from "date-fns";
 import {
   Bell, CloudUpload, Download, FileSpreadsheet, Fingerprint, KeyRound,
-  Lock, Moon, Palette, ShieldCheck, Sun, SunMoon, Target, Trash2, Upload, User, CheckCircle2,
+  Lock, Moon, Palette, ShieldCheck, Sun, SunMoon, Target, Trash2, Upload, User, CheckCircle2, Sparkles, TrendingUp,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useFinance, haptic, type Theme } from "@/lib/finance/store";
 import { registerBiometric } from "@/lib/finance/biometrics";
-import { CATEGORIES, CURRENCIES, sortByDateDesc } from "@/lib/finance/data";
+import { CATEGORIES, CURRENCIES, sortByDateDesc, fmt } from "@/lib/finance/data";
+import { calculateSmartBudget } from "@/lib/finance/smartBudget";
 import { PageHeader } from "@/components/finance/ui";
 import { ProfileSwitcher } from "@/components/finance/ProfileSwitcher";
 import { ConnectSheetModal } from "@/components/finance/ConnectSheetModal";
@@ -66,6 +67,10 @@ function Settings() {
   const [pinDraft, setPinDraft] = useState("");
   const [connectModalOpen, setConnectModalOpen] = useState(false);
   const [monthlyBudgetDraft, setMonthlyBudgetDraft] = useState(String(f.monthlyBudget || ""));
+  useEffect(() => {
+    setMonthlyBudgetDraft(String(f.monthlyBudget || ""));
+  }, [f.monthlyBudget]);
+  const smartBudget = calculateSmartBudget(f.expenses, f.subscriptions, f.currency, f.budgetSpendingRatio ?? 0.75);
   const [lowBalanceDraft, setLowBalanceDraft] = useState(String(f.lowBalance || ""));
   const monthKey = format(new Date(), "yyyy-MM");
   const budgets = f.budgets[monthKey] ?? {};
@@ -268,13 +273,116 @@ function Settings() {
         <TabsContent value="budgets">
         {/* budgets */}
         <Section icon={<Target className="h-5 w-5 text-primary" />} title="Budgets">
+          {/* Smart Budget Card */}
+          <div className="rounded-3xl border bg-card p-4 shadow-sm space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <span className="grid h-8 w-8 place-items-center rounded-xl bg-primary/10 text-primary">
+                  <Sparkles className="h-4 w-4" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold">Smart Income Budgeting</h3>
+                  <p className="text-xs text-muted-foreground">Auto-calculate budget based on your earnings</p>
+                </div>
+              </div>
+              <Switch
+                checked={f.autoBudget}
+                onCheckedChange={(checked) => {
+                  f.setAutoBudget(checked);
+                  if (checked && smartBudget.hasIncomeData) {
+                    const res = f.applySmartBudget();
+                    setMonthlyBudgetDraft(String(res.recommendedBudget));
+                    toast.success(`Smart budget updated to ${fmt(res.recommendedBudget, f.currency)}`);
+                  }
+                }}
+              />
+            </div>
+
+            {f.autoBudget && (
+              <div className="space-y-3 border-t pt-3">
+                {smartBudget.hasIncomeData ? (
+                  <>
+                    <div className="grid grid-cols-3 gap-2 rounded-2xl bg-muted/50 p-2.5 text-center">
+                      <div>
+                        <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Income</span>
+                        <p className="font-display text-xs font-bold text-success">+{fmt(smartBudget.monthlyIncome, f.currency)}</p>
+                      </div>
+                      <div className="border-x border-border/50">
+                        <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Budget ({Math.round((f.budgetSpendingRatio ?? 0.75) * 100)}%)</span>
+                        <p className="font-display text-xs font-bold text-primary">{fmt(smartBudget.recommendedBudget, f.currency)}</p>
+                      </div>
+                      <div>
+                        <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Savings ({smartBudget.savingsRatePct}%)</span>
+                        <p className="font-display text-xs font-bold text-accent">{fmt(smartBudget.savingsTarget, f.currency)}</p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold text-muted-foreground">Recommended Ratio</Label>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {[
+                          { ratio: 0.70, label: "70% · Fast Save", save: "30% save" },
+                          { ratio: 0.75, label: "75% · Balanced", save: "25% save" },
+                          { ratio: 0.80, label: "80% · Relaxed", save: "20% save" },
+                        ].map((tier) => {
+                          const active = Math.abs((f.budgetSpendingRatio ?? 0.75) - tier.ratio) < 0.01;
+                          return (
+                            <button
+                              key={tier.ratio}
+                              type="button"
+                              onClick={() => {
+                                f.setBudgetSpendingRatio(tier.ratio);
+                                const res = f.applySmartBudget(tier.ratio);
+                                setMonthlyBudgetDraft(String(res.recommendedBudget));
+                                toast.success(`Budget ratio set to ${tier.label.split("·")[0]}`);
+                              }}
+                              className={cn(
+                                "flex flex-col items-center justify-center rounded-xl border p-2 text-center transition active:scale-95",
+                                active ? "border-primary bg-primary/10 text-primary font-bold shadow-sm" : "bg-card text-muted-foreground hover:text-foreground"
+                              )}
+                            >
+                              <span className="text-xs">{tier.label.split("·")[0]}</span>
+                              <span className="text-[10px] opacity-75">{tier.save}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="rounded-2xl border border-dashed p-3 text-center">
+                    <p className="text-xs text-muted-foreground">
+                      No income logged yet. When you log your paycheck or income, Ledgerly will automatically set a healthy 75% budget!
+                    </p>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="mt-2.5 h-8 gap-1.5 text-xs"
+                      onClick={() => f.openForm(undefined, "income")}
+                    >
+                      <TrendingUp className="h-3.5 w-3.5 text-success" /> Log Income
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           <div className="space-y-2">
-            <Label htmlFor="mbudget">Monthly budget ({f.currency})</Label>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="mbudget">Monthly budget ({f.currency})</Label>
+              {f.autoBudget && (
+                <span className="text-xs text-primary font-medium flex items-center gap-1">
+                  <Sparkles className="h-3 w-3" /> Auto-calculated
+                </span>
+              )}
+            </div>
             <Input
               id="mbudget"
               inputMode="decimal"
               value={monthlyBudgetDraft}
               placeholder="0.00"
+              disabled={f.autoBudget}
               onChange={(e) => {
                 const clean = e.target.value.replace(/[^\d.]/g, "");
                 setMonthlyBudgetDraft(clean);
@@ -289,6 +397,11 @@ function Settings() {
                 f.syncProfile({ monthlyBudget: val });
               }}
             />
+            {f.autoBudget && (
+              <p className="text-[11px] text-muted-foreground">
+                Turn off auto-calculate above if you wish to set a custom fixed limit.
+              </p>
+            )}
           </div>
           <div>
             <p className="mb-2 text-sm font-semibold">Category limits · {format(new Date(), "MMMM")}</p>

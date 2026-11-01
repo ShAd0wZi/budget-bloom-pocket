@@ -149,7 +149,49 @@ describe('local profiles', () => {
     expect(hook.result.current.currency).toBe('EUR');
     expect(hook.result.current.pin).toBe('9999');
     expect(hook.result.current.expenses).toHaveLength(1);
-    expect(hook.result.current.expenses[0].title).toBe('Restored Item');
+    expect(hook.result.current.expenses[0]?.title).toBe('Restored Item');
     expect(hook.result.current.locked).toBe(false);
+  });
+
+  it('auto-computes monthly budget when income is logged', async () => {
+    const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
+    await waitFor(() => expect(hook.result.current.ready).toBe(true));
+    await act(async () => hook.result.current.completeSetup(setup));
+
+    expect(hook.result.current.autoBudget).toBe(true);
+
+    // Save income of 4000
+    act(() => {
+      hook.result.current.saveExpense({
+        title: 'Tech Salary',
+        note: 'Monthly paycheck',
+        amount: 4000,
+        currency: 'LKR',
+        category: 'salary',
+        date: new Date().toISOString(),
+        type: 'income',
+        paymentMethod: 'Card',
+      });
+    });
+
+    // Smart budget auto-sets to 75% of 4000 = 3000
+    expect(hook.result.current.monthlyBudget).toBe(3000);
+
+    // Save bonus income of 2000 (total month income = 6000)
+    act(() => {
+      hook.result.current.saveExpense({
+        title: 'Project Bonus',
+        note: 'Bonus',
+        amount: 2000,
+        currency: 'LKR',
+        category: 'salary',
+        date: new Date().toISOString(),
+        type: 'income',
+        paymentMethod: 'Card',
+      });
+    });
+
+    // 75% of 6000 = 4500
+    expect(hook.result.current.monthlyBudget).toBe(4500);
   });
 });
