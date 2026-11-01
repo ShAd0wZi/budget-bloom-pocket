@@ -1,5 +1,5 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Home, List, PieChart, Repeat, Settings, Plus, WifiOff, Wallet } from "lucide-react";
 import { useFinance, haptic } from "@/lib/finance/store";
 import { checkLaunchIntent } from "@/lib/finance/widget";
@@ -68,14 +68,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           })}
         </div>
       </nav>
-      {/* FAB: right-aligned inside the max-w-md column at all viewport widths */}
-      {loc.pathname !== "/settings" && <button
-        onClick={() => { haptic(10); f.openForm(); }}
-        aria-label="Log expense"
-        className="fixed bottom-24 right-[max(1.25rem,calc((100vw-min(100vw,28rem))/2+1.25rem))] z-40 grid h-14 w-14 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-card transition active:scale-90"
-      >
-        <Plus className="h-7 w-7" />
-      </button>}
+      {/* FAB: right-aligned inside the max-w-md column at all viewport widths.
+          Tap = log expense, hold = move money between cash and account. */}
+      {loc.pathname !== "/settings" && <Fab />}
     </div>
   );
 }
