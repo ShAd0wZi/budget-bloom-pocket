@@ -74,3 +74,38 @@ export function AppShell({ children }: { children: ReactNode }) {
     </div>
   );
 }
+
+function Fab() {
+  const f = useFinance();
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fired = useRef(false);
+
+  const start = () => {
+    fired.current = false;
+    timer.current = setTimeout(() => {
+      fired.current = true;
+      haptic(15);
+      f.openForm(undefined, "transfer");
+    }, 450);
+  };
+  const cancel = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+  };
+
+  return (
+    <button
+      onPointerDown={start}
+      onPointerUp={cancel}
+      onPointerLeave={cancel}
+      onPointerCancel={cancel}
+      onClick={() => { if (!fired.current) { haptic(10); f.openForm(); } }}
+      onContextMenu={(e) => e.preventDefault()}
+      aria-label="Log expense (hold to move money)"
+      title="Tap to log expense · hold to move money"
+      className="fixed bottom-24 right-[max(1.25rem,calc((100vw-min(100vw,28rem))/2+1.25rem))] z-40 grid h-14 w-14 select-none place-items-center rounded-2xl bg-primary text-primary-foreground shadow-card transition active:scale-90"
+    >
+      <Plus className="h-7 w-7" />
+    </button>
+  );
+}
