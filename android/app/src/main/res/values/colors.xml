@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="colorPrimary">#10B981</color>
-    <color name="colorPrimaryDark">#047857</color>
-    <color name="colorAccent">#34D399</color>
+    <color name="colorPrimary">#BBEC4C</color>
+    <color name="colorPrimaryDark">#090F0C</color>
+    <color name="colorAccent">#BBEC4C</color>
 
-    <!-- Ledgerly Widget Colors -->
-    <color name="widget_bg">#18231E</color>
-    <color name="widget_border">#2C3E35</color>
-    <color name="widget_pill_bg">#23342C</color>
-    <color name="widget_btn_primary">#10B981</color>
-    <color name="widget_btn_secondary">#283A31</color>
-    <color name="widget_text_title">#FFFFFF</color>
-    <color name="widget_text_subtitle">#94A3B8</color>
-    <color name="widget_text_accent">#34D399</color>
+    <!-- Ledgerly Widget Colors (match app dark theme tokens) -->
+    <color name="widget_bg">#121B17</color>
+    <color name="widget_border">#17FFFFFF</color>
+    <color name="widget_pill_bg">#1C2420</color>
+    <color name="widget_btn_primary">#BBEC4C</color>
+    <color name="widget_btn_primary_text">#07150A</color>
+    <color name="widget_btn_secondary">#1C2420</color>
+    <color name="widget_text_title">#EFF3EC</color>
+    <color name="widget_text_subtitle">#909C92</color>
+    <color name="widget_text_accent">#BBEC4C</color>
 </resources>

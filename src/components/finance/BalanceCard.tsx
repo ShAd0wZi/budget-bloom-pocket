@@ -28,16 +28,16 @@ export function BalanceCard() {
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-2xl bg-muted p-3">
           <p className="flex items-center gap-1 text-xs text-muted-foreground"><Banknote className="h-3.5 w-3.5" /> Cash in hand</p>
-          <p className={`mt-0.5 font-display text-lg font-bold ${b.cash < 0 ? "text-destructive" : ""}`}>{money(b.cash)}</p>
+          <p className={`mt-0.5 font-display text-lg font-bold tabular-nums ${b.cash < 0 ? "text-destructive" : ""}`}>{money(b.cash)}</p>
         </div>
         <div className="rounded-2xl bg-muted p-3">
           <p className="flex items-center gap-1 text-xs text-muted-foreground"><CreditCard className="h-3.5 w-3.5" /> Account / card</p>
-          <p className={`mt-0.5 font-display text-lg font-bold ${b.account < 0 ? "text-destructive" : ""}`}>{money(b.account)}</p>
+          <p className={`mt-0.5 font-display text-lg font-bold tabular-nums ${b.account < 0 ? "text-destructive" : ""}`}>{money(b.account)}</p>
         </div>
       </div>
       <div className="mt-3 flex items-center justify-between rounded-2xl bg-primary/10 px-3 py-2">
         <span className="text-sm font-semibold">Total</span>
-        <span className="font-display text-lg font-bold text-primary">{money(b.total)}</span>
+        <span className="font-display text-lg font-bold tabular-nums text-primary">{money(b.total)}</span>
       </div>
       {low.length > 0 && (
         <p role="alert" className="mt-3 flex items-center gap-2 rounded-2xl bg-destructive/10 px-3 py-2 text-xs font-semibold text-destructive">

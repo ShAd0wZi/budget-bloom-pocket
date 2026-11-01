@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { ArrowDownLeft, ArrowLeftRight, Check, CreditCard, MessageSquare, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { useFinance, haptic } from "@/lib/finance/store";
-import { parseBankSMS, type ParsedBankSMS, type Currency } from "@/lib/finance/data";
+import { parseBankSMS, type ParsedBankSMS } from "@/lib/finance/data";
 import { useMoney } from "./ui";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -71,7 +71,7 @@ export function BankSmsDetector() {
     const expensePayload = {
       title: detected.title,
       amount: detected.amount,
-      currency: (detected.currency as Currency) || f.currency,
+      currency: detected.currency || f.currency,
       category: detected.category,
       paymentMethod: detected.paymentMethod,
       type: detected.type,
@@ -79,7 +79,7 @@ export function BankSmsDetector() {
       note: detected.note,
     };
 
-    f.addExpense(expensePayload);
+    f.saveExpense(expensePayload);
     setDismissedHashes((prev) => new Set(prev).add(detected.rawText));
     setDetected(null);
 
