@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as CommitmentsRouteImport } from './routes/commitments'
 import { Route as ExpensesRouteImport } from './routes/expenses'
 import { Route as InsightsRouteImport } from './routes/insights'
+import { Route as SavingsRouteImport } from './routes/savings'
 import { Route as SettingsRouteImport } from './routes/settings'
 
 const IndexRoute = IndexRouteImport.update({
@@ -35,6 +36,11 @@ const InsightsRoute = InsightsRouteImport.update({
   path: '/insights',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SavingsRoute = SavingsRouteImport.update({
+  id: '/savings',
+  path: '/savings',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -46,6 +52,7 @@ export interface FileRoutesByFullPath {
   '/commitments': typeof CommitmentsRoute
   '/expenses': typeof ExpensesRoute
   '/insights': typeof InsightsRoute
+  '/savings': typeof SavingsRoute
   '/settings': typeof SettingsRoute
 }
 export interface FileRoutesByTo {
@@ -53,6 +60,7 @@ export interface FileRoutesByTo {
   '/commitments': typeof CommitmentsRoute
   '/expenses': typeof ExpensesRoute
   '/insights': typeof InsightsRoute
+  '/savings': typeof SavingsRoute
   '/settings': typeof SettingsRoute
 }
 export interface FileRoutesById {
@@ -61,15 +69,24 @@ export interface FileRoutesById {
   '/commitments': typeof CommitmentsRoute
   '/expenses': typeof ExpensesRoute
   '/insights': typeof InsightsRoute
+  '/savings': typeof SavingsRoute
   '/settings': typeof SettingsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/commitments' | '/expenses' | '/insights' | '/settings'
+  fullPaths:
+    '/' | '/commitments' | '/expenses' | '/insights' | '/savings' | '/settings'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/commitments' | '/expenses' | '/insights' | '/settings'
+  to:
+    '/' | '/commitments' | '/expenses' | '/insights' | '/savings' | '/settings'
   id:
-    '__root__' | '/' | '/commitments' | '/expenses' | '/insights' | '/settings'
+    | '__root__'
+    | '/'
+    | '/commitments'
+    | '/expenses'
+    | '/insights'
+    | '/savings'
+    | '/settings'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -77,6 +94,7 @@ export interface RootRouteChildren {
   CommitmentsRoute: typeof CommitmentsRoute
   ExpensesRoute: typeof ExpensesRoute
   InsightsRoute: typeof InsightsRoute
+  SavingsRoute: typeof SavingsRoute
   SettingsRoute: typeof SettingsRoute
 }
 
@@ -110,6 +128,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InsightsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/savings': {
+      id: '/savings'
+      path: '/savings'
+      fullPath: '/savings'
+      preLoaderRoute: typeof SavingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings': {
       id: '/settings'
       path: '/settings'
@@ -125,6 +150,7 @@ const rootRouteChildren: RootRouteChildren = {
   CommitmentsRoute: CommitmentsRoute,
   ExpensesRoute: ExpensesRoute,
   InsightsRoute: InsightsRoute,
+  SavingsRoute: SavingsRoute,
   SettingsRoute: SettingsRoute,
 }
 export const routeTree = rootRouteImport
