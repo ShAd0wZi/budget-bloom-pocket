@@ -1,6 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useRef, type ReactNode } from "react";
-import { Home, List, PieChart, Repeat, Settings, Plus, WifiOff, Wallet } from "lucide-react";
+import { Home, List, PieChart, Repeat, Settings, Plus, WifiOff, Wallet, PiggyBank } from "lucide-react";
 import { useFinance, haptic } from "@/lib/finance/store";
 import { checkLaunchIntent } from "@/lib/finance/widget";
 import { LockScreen } from "./LockScreen";
@@ -14,6 +14,7 @@ const NAV = [
   { to: "/", label: "Home", icon: Home },
   { to: "/expenses", label: "Expenses", icon: List },
   { to: "/insights", label: "Insights", icon: PieChart },
+  { to: "/savings", label: "Savings", icon: PiggyBank },
   { to: "/commitments", label: "Plans", icon: Repeat },
   { to: "/settings", label: "Settings", icon: Settings },
 ] as const;

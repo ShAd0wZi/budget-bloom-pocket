@@ -104,11 +104,11 @@ function Insights() {
           <Card>
             <p className="text-xs font-semibold text-muted-foreground">Cash vs account spending</p>
             <div className="mt-2 flex h-2.5 overflow-hidden rounded-full bg-muted">
-              <div className="bg-accent" style={{ width: `${(data.pocket.cash / data.spent) * 100}%` }} />
+              <div className="bg-warning" style={{ width: `${(data.pocket.cash / data.spent) * 100}%` }} />
               <div className="bg-primary" style={{ width: `${(data.pocket.account / data.spent) * 100}%` }} />
             </div>
             <div className="mt-2 flex justify-between text-xs">
-              <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-accent" />Cash {money(data.pocket.cash)}</span>
+              <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-warning" />Cash {money(data.pocket.cash)}</span>
               <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-primary" />Account {money(data.pocket.account)}</span>
             </div>
           </Card>
