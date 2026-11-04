@@ -93,7 +93,7 @@ function Savings() {
                 </span>
                 <span className={cn("text-sm font-bold tabular-nums", done ? "text-success" : "text-primary")}>{Math.round(pct)}%</span>
               </button>
-              <div className="mt-3"><Bar value={pct} color={done ? "var(--success)" : undefined} /></div>
+              <div className="mt-3"><Bar value={pct} color={done ? "var(--success)" : "var(--primary)"} /></div>
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                 {done ? <span className="font-semibold text-success">Goal reached 🎉</span> : <span className="tabular-nums">{money(left)} to go</span>}
                 {g.deadline && (
@@ -144,14 +144,14 @@ function Savings() {
 function GoalDialog({ goal, onClose, onSave, onDelete }: { goal: Goal | "new" | null; onClose: () => void; onSave: (g: Goal) => void; onDelete: (id: string) => void }) {
   const existing = goal && goal !== "new" ? goal : null;
   const [name, setName] = useState("");
-  const [emoji, setEmoji] = useState(EMOJIS[0]);
+  const [emoji, setEmoji] = useState<string>("🎯");
   const [target, setTarget] = useState("");
   const [deadline, setDeadline] = useState("");
   const [confirmDel, setConfirmDel] = useState(false);
 
   useEffect(() => {
     if (!goal) return;
-    setName(existing?.name ?? ""); setEmoji(existing?.emoji ?? EMOJIS[0]);
+    setName(existing?.name ?? ""); setEmoji(existing?.emoji ?? "🎯");
     setTarget(existing ? String(existing.target) : ""); setDeadline(existing?.deadline ?? ""); setConfirmDel(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [goal]);
@@ -165,7 +165,7 @@ function GoalDialog({ goal, onClose, onSave, onDelete }: { goal: Goal | "new" | 
         <DialogHeader><DialogTitle>{existing ? "Edit goal" : "New goal"}</DialogTitle></DialogHeader>
         <form className="space-y-4" onSubmit={(e) => {
           e.preventDefault(); if (!valid) return;
-          onSave({ id: existing?.id ?? crypto.randomUUID(), name: name.trim(), emoji, target: t, saved: existing?.saved ?? 0, deadline: deadline || undefined, createdAt: existing?.createdAt ?? new Date().toISOString() });
+          onSave({ id: existing?.id ?? crypto.randomUUID(), name: name.trim(), emoji, target: t, saved: existing?.saved ?? 0, ...(deadline ? { deadline } : {}), createdAt: existing?.createdAt ?? new Date().toISOString() });
         }}>
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Icon">
             {EMOJIS.map((e) => (
