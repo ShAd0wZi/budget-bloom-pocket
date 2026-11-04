@@ -57,12 +57,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       <ExpenseForm />
       <ExpenseDetail />
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 mx-auto max-w-md border-t bg-card/90 px-2 pt-2 backdrop-blur-xl pb-safe">
-        <div className="relative grid grid-cols-5">
+        <div className="relative grid grid-cols-6">
           {NAV.map((n) => {
             const active = n.to === "/" ? loc.pathname === "/" : loc.pathname.startsWith(n.to);
             const Icon = n.icon;
             return (
-              <Link key={n.to} to={n.to} onClick={() => haptic(5)} className={cn("flex flex-col items-center gap-0.5 py-1 text-[11px] font-semibold transition", active ? "text-primary" : "text-muted-foreground")}>
+              <Link key={n.to} to={n.to} onClick={() => haptic(5)} className={cn("flex flex-col items-center gap-0.5 py-1 text-[10px] font-semibold transition", active ? "text-primary" : "text-muted-foreground")}>
                 <Icon className={cn("h-5 w-5 transition", active && "scale-110")} />{n.label}
               </Link>
             );
@@ -71,7 +71,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </nav>
       {/* FAB: right-aligned inside the max-w-md column at all viewport widths.
           Tap = log expense, hold = move money between cash and account. */}
-      {loc.pathname !== "/settings" && <Fab />}
+      {loc.pathname !== "/settings" && loc.pathname !== "/savings" && <Fab />}
     </div>
   );
 }
