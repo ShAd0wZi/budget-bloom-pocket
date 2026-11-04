@@ -21,12 +21,13 @@
  *
  * Supported Actions:
  * - ping: Health check
- * - init_database: Creates all 6 sheets, headers, styling, & default categories
- * - get_all_data: Returns expenses, budgets, recurring, splits, categories, user
+ * - init_database: Creates all 7 sheets, headers, styling, & default categories
+ * - get_all_data: Returns expenses, budgets, recurring, splits, goals, categories, user
  * - get_expenses, add_expense, update_expense, delete_expense, batch_sync_expenses
  * - get_budgets, save_budget, delete_budget
  * - get_recurring, save_recurring, delete_recurring
  * - get_splits, save_split, settle_split, delete_split
+ * - get_goals, save_goal, delete_goal, batch_sync_goals
  * - get_categories, save_category, delete_category
  * - get_user, sync_user
  * - migrateOldExpenses: One-click legacy sheet migration
@@ -40,7 +41,8 @@ var SHEETS = {
   RECURRING: "recurring",
   SPLITS: "splits",
   CATEGORIES: "categories",
-  USERS: "users"
+  USERS: "users",
+  GOALS: "goals"
 };
 
 // Default Categories matching frontend icons and colors
@@ -78,7 +80,7 @@ function doGet(e) {
 
       case "init_database":
         initDatabase();
-        result = { success: true, message: "Database initialized with all 6 sheets and default categories!" };
+        result = { success: true, message: "Database initialized with all 7 sheets and default categories!" };
         break;
 
       case "get_all_data":
@@ -89,6 +91,7 @@ function doGet(e) {
           budgets: getRows(SHEETS.BUDGETS, userId),
           recurring: getRows(SHEETS.RECURRING, userId),
           splits: getRows(SHEETS.SPLITS, userId),
+          goals: getRows(SHEETS.GOALS, userId),
           categories: getAllCategories(userId),
           timestamp: new Date().toISOString()
         };
@@ -108,6 +111,10 @@ function doGet(e) {
 
       case "get_splits":
         result = { success: true, data: getRows(SHEETS.SPLITS, userId) };
+        break;
+
+      case "get_goals":
+        result = { success: true, data: getRows(SHEETS.GOALS, userId) };
         break;
 
       case "get_categories":
@@ -165,7 +172,7 @@ function doPost(e) {
 
       case "init_database":
         initDatabase();
-        result = { success: true, message: "Database initialized with all 6 sheets and default categories!" };
+        result = { success: true, message: "Database initialized with all 7 sheets and default categories!" };
         break;
 
       case "get_all_data":
@@ -176,6 +183,7 @@ function doPost(e) {
           budgets: getRows(SHEETS.BUDGETS, userId),
           recurring: getRows(SHEETS.RECURRING, userId),
           splits: getRows(SHEETS.SPLITS, userId),
+          goals: getRows(SHEETS.GOALS, userId),
           categories: getAllCategories(userId),
           timestamp: new Date().toISOString()
         };
@@ -195,6 +203,10 @@ function doPost(e) {
 
       case "get_splits":
         result = { success: true, data: getRows(SHEETS.SPLITS, userId) };
+        break;
+
+      case "get_goals":
+        result = { success: true, data: getRows(SHEETS.GOALS, userId) };
         break;
 
       case "get_categories":
@@ -257,6 +269,19 @@ function doPost(e) {
         result = deleteRowById(SHEETS.SPLITS, body.id, userId);
         break;
 
+      // Goals
+      case "save_goal":
+        result = saveGoal(body);
+        break;
+
+      case "delete_goal":
+        result = deleteRowById(SHEETS.GOALS, body.id, userId);
+        break;
+
+      case "batch_sync_goals":
+        result = batchSyncGoals(body.items || [], userId);
+        break;
+
       // Categories
       case "save_category":
         result = saveCategory(body);
@@ -316,6 +341,10 @@ function initDatabase() {
     {
       name: SHEETS.USERS,
       headers: ["id", "email", "name", "avatar_url", "default_currency", "pin_hash", "biometrics_enabled", "monthly_budget", "created_at", "updated_at"]
+    },
+    {
+      name: SHEETS.GOALS,
+      headers: ["id", "user_id", "name", "emoji", "target", "saved", "deadline", "created_at"]
     }
   ];
 
@@ -420,7 +449,7 @@ function getRows(sheetName, userId) {
         if (val instanceof Date) {
           if (key === "month") {
             val = Utilities.formatDate(val, Session.getScriptTimeZone() || "GMT", "yyyy-MM");
-          } else if (key === "date") {
+          } else if (key === "date" || key === "deadline" || key === "next_due") {
             val = Utilities.formatDate(val, Session.getScriptTimeZone() || "GMT", "yyyy-MM-dd");
           } else {
             val = val.toISOString();
@@ -473,6 +502,18 @@ function getRows(sheetName, userId) {
       if (sheetName === SHEETS.RECURRING) {
         obj.nextDue = obj.next_due || obj.nextDue || "";
         obj.amount = Number(obj.amount) || 0;
+      }
+
+      // Normalization for goals:
+      if (sheetName === SHEETS.GOALS) {
+        obj.target = Number(obj.target) || 0;
+        obj.saved = Number(obj.saved) || 0;
+        obj.emoji = obj.emoji || "🎯";
+        obj.name = obj.name || "Goal";
+        if (obj.deadline) {
+          obj.deadline = String(obj.deadline);
+        }
+        obj.createdAt = obj.created_at ? String(obj.created_at) : (obj.createdAt ? String(obj.createdAt) : new Date().toISOString());
       }
 
       results.push(obj);
@@ -903,6 +944,71 @@ function settleSplit(id, settled, userId) {
   }
 
   return { success: false, error: "Split not found" };
+}
+
+/**
+ * Save or update savings goal
+ */
+function saveGoal(data) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(SHEETS.GOALS);
+  if (!sheet) {
+    initDatabase();
+    sheet = ss.getSheetByName(SHEETS.GOALS);
+  }
+
+  var id = data.id || Utilities.getUuid();
+  var userId = data.user_id || data.userId || "default_user";
+  var name = data.name || "Goal";
+  var emoji = data.emoji || "🎯";
+  var target = Number(data.target) || 0;
+  var saved = Number(data.saved) || 0;
+  var deadline = data.deadline ? String(data.deadline) : "";
+  var createdAt = data.created_at || data.createdAt || new Date().toISOString();
+
+  var rows = sheet.getDataRange().getValues();
+  var headers = rows[0].map(function(h) { return String(h).trim().toLowerCase().replace(/\s+/g, '_'); });
+  var idIndex = headers.indexOf("id");
+
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][idIndex]) === String(id)) {
+      var rowNum = i + 1;
+      sheet.getRange(rowNum, headers.indexOf("name") + 1).setValue(name);
+      sheet.getRange(rowNum, headers.indexOf("emoji") + 1).setValue(emoji);
+      sheet.getRange(rowNum, headers.indexOf("target") + 1).setValue(target);
+      sheet.getRange(rowNum, headers.indexOf("saved") + 1).setValue(saved);
+      sheet.getRange(rowNum, headers.indexOf("deadline") + 1).setValue(deadline);
+      return { success: true, message: "Goal updated", id: id };
+    }
+  }
+
+  sheet.appendRow([id, userId, name, emoji, target, saved, deadline, createdAt]);
+  return { success: true, message: "Goal created", id: id };
+}
+
+/**
+ * Batch sync savings goals
+ */
+function batchSyncGoals(items, userId) {
+  var results = { added: 0, updated: 0, errors: [] };
+  items.forEach(function(item) {
+    item.user_id = item.user_id || item.userId || userId;
+    try {
+      if (item._deleted || item.deleted) {
+        deleteRowById(SHEETS.GOALS, item.id, userId);
+      } else {
+        var res = saveGoal(item);
+        if (res && res.message === "Goal updated") {
+          results.updated++;
+        } else {
+          results.added++;
+        }
+      }
+    } catch(err) {
+      results.errors.push({ id: item.id, error: err.toString() });
+    }
+  });
+  return { success: true, results: results };
 }
 
 /**

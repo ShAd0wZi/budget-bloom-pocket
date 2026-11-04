@@ -158,7 +158,7 @@ function createGasSandbox() {
   };
 
   const code = fs.readFileSync(path.resolve(__dirname, '../../Code.gs'), 'utf8');
-  const fn = new Function(...Object.keys(context), `${code}\n return { doGet, doPost, initDatabase, addExpense, updateExpense, deleteRowById, batchSyncExpenses, saveBudget, saveRecurring, saveSplit, settleSplit, saveCategory, upsertUser, migrateOldExpenses, getRows, getUser, getAllCategories, SHEETS, DEFAULT_CATEGORIES };`);
+  const fn = new Function(...Object.keys(context), `${code}\n return { doGet, doPost, initDatabase, addExpense, updateExpense, deleteRowById, batchSyncExpenses, saveBudget, saveRecurring, saveSplit, settleSplit, saveGoal, batchSyncGoals, saveCategory, upsertUser, migrateOldExpenses, getRows, getUser, getAllCategories, SHEETS, DEFAULT_CATEGORIES };`);
   const exports = fn(...Object.values(context));
 
   return { ss, ...exports };
@@ -171,7 +171,7 @@ describe('Code.gs Backend Tests', () => {
     gas = createGasSandbox();
   });
 
-  it('initializes the database with all 6 sheets and default categories', () => {
+  it('initializes the database with all 7 sheets and default categories', () => {
     const res = gas.initDatabase();
     expect(res.success).toBe(true);
 
@@ -181,6 +181,7 @@ describe('Code.gs Backend Tests', () => {
     expect(gas.ss.getSheetByName('splits')).not.toBeNull();
     expect(gas.ss.getSheetByName('categories')).not.toBeNull();
     expect(gas.ss.getSheetByName('users')).not.toBeNull();
+    expect(gas.ss.getSheetByName('goals')).not.toBeNull();
 
     const catSheet = gas.ss.getSheetByName('categories');
     if (!catSheet) throw new Error('Categories sheet missing');
@@ -347,5 +348,94 @@ describe('Code.gs Backend Tests', () => {
     expect(getRes.data.length).toBe(1);
     expect(getRes.data[0].title).toBe('Dinner');
     expect(getRes.data[0].amount).toBe(45);
+  });
+
+  it('supports save, update, delete savings goal and batch sync', () => {
+    gas.initDatabase();
+
+    // 1. Create a goal
+    const saveRes = JSON.parse(gas.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: 'save_goal',
+          id: 'goal_1',
+          user_id: 'u1',
+          name: 'Emergency Fund',
+          emoji: '🛡️',
+          target: 5000,
+          saved: 1000,
+          deadline: '2026-12-31',
+        }),
+      },
+    }));
+    expect(saveRes.success).toBe(true);
+    expect(saveRes.id).toBe('goal_1');
+
+    // 2. Fetch goals via get_goals
+    const getRes = JSON.parse(gas.doGet({ parameter: { action: 'get_goals', user_id: 'u1' } }));
+    expect(getRes.success).toBe(true);
+    expect(getRes.data.length).toBe(1);
+    expect(getRes.data[0].name).toBe('Emergency Fund');
+    expect(getRes.data[0].emoji).toBe('🛡️');
+    expect(getRes.data[0].target).toBe(5000);
+    expect(getRes.data[0].saved).toBe(1000);
+    expect(getRes.data[0].deadline).toBe('2026-12-31');
+
+    // 3. Update goal (e.g. deposit 500 more)
+    const updateRes = JSON.parse(gas.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: 'save_goal',
+          id: 'goal_1',
+          user_id: 'u1',
+          name: 'Emergency Fund',
+          emoji: '🛡️',
+          target: 5000,
+          saved: 1500,
+          deadline: '2026-12-31',
+        }),
+      },
+    }));
+    expect(updateRes.success).toBe(true);
+    expect(updateRes.message).toBe('Goal updated');
+
+    // 4. Verify in get_all_data
+    const allDataRes = JSON.parse(gas.doGet({ parameter: { action: 'get_all_data', user_id: 'u1' } }));
+    expect(allDataRes.goals.length).toBe(1);
+    expect(allDataRes.goals[0].saved).toBe(1500);
+
+    // 5. Batch sync new goals
+    const batchRes = JSON.parse(gas.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: 'batch_sync_goals',
+          user_id: 'u1',
+          items: [
+            { id: 'goal_2', name: 'Japan Trip', emoji: '✈️', target: 3000, saved: 500 },
+          ],
+        }),
+      },
+    }));
+    expect(batchRes.success).toBe(true);
+    expect(batchRes.results.added).toBe(1);
+
+    const getRes2 = JSON.parse(gas.doGet({ parameter: { action: 'get_goals', user_id: 'u1' } }));
+    expect(getRes2.data.length).toBe(2);
+
+    // 6. Delete goal
+    const delRes = JSON.parse(gas.doPost({
+      postData: {
+        contents: JSON.stringify({
+          action: 'delete_goal',
+          id: 'goal_1',
+          user_id: 'u1',
+        }),
+      },
+    }));
+    expect(delRes.success).toBe(true);
+
+    const getRes3 = JSON.parse(gas.doGet({ parameter: { action: 'get_goals', user_id: 'u1' } }));
+    expect(getRes3.data.length).toBe(1);
+    expect(getRes3.data[0].id).toBe('goal_2');
   });
 });

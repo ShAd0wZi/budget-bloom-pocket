@@ -194,4 +194,44 @@ describe('local profiles', () => {
     // 75% of 6000 = 4500
     expect(hook.result.current.monthlyBudget).toBe(4500);
   });
+
+  it('saves and deletes savings goals isolated per profile', async () => {
+    const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
+    await waitFor(() => expect(hook.result.current.ready).toBe(true));
+    await act(async () => hook.result.current.completeSetup(setup));
+
+    act(() => {
+      hook.result.current.saveGoal({
+        id: 'g1',
+        name: 'Vacation',
+        emoji: '🏝️',
+        target: 2000,
+        saved: 500,
+        createdAt: new Date().toISOString(),
+      });
+    });
+
+    expect(hook.result.current.goals).toHaveLength(1);
+    expect(hook.result.current.goals[0]?.name).toBe('Vacation');
+    expect(hook.result.current.goals[0]?.saved).toBe(500);
+
+    // Update goal
+    act(() => {
+      hook.result.current.saveGoal({
+        id: 'g1',
+        name: 'Vacation',
+        emoji: '🏝️',
+        target: 2000,
+        saved: 1000,
+        createdAt: new Date().toISOString(),
+      });
+    });
+    expect(hook.result.current.goals[0]?.saved).toBe(1000);
+
+    // Delete goal
+    act(() => {
+      hook.result.current.deleteGoal('g1');
+    });
+    expect(hook.result.current.goals).toHaveLength(0);
+  });
 });

@@ -4,6 +4,7 @@ import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import { CalendarDays, Minus, PiggyBank, Plus, Target, Trash2, Trophy } from "lucide-react";
 import { toast } from "sonner";
 import { useFinance, haptic } from "@/lib/finance/store";
+import { type Goal } from "@/lib/finance/data";
 import { Bar, Card, EmptyState, PageHeader, useMoney } from "@/components/finance/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,25 +26,14 @@ export const Route = createFileRoute("/savings")({
   component: Savings,
 });
 
-// UI-only model. Backend wiring is handled separately.
-export type Goal = { id: string; name: string; emoji: string; target: number; saved: number; deadline?: string; createdAt: string };
+export type { Goal };
 
 const EMOJIS = ["🎯", "🏝️", "🚗", "🏠", "💻", "🎓", "💍", "🛡️"];
-const key = (pid: string) => `ledgerly.goals.${pid}`;
-
-function useGoals(profileId: string) {
-  const [goals, setGoals] = useState<Goal[]>([]);
-  useEffect(() => {
-    try { setGoals(JSON.parse(localStorage.getItem(key(profileId)) || "[]")); } catch { setGoals([]); }
-  }, [profileId]);
-  const save = (next: Goal[]) => { setGoals(next); localStorage.setItem(key(profileId), JSON.stringify(next)); };
-  return { goals, save };
-}
 
 function Savings() {
   const f = useFinance();
   const { money } = useMoney();
-  const { goals, save } = useGoals(f.profileId);
+  const goals = f.goals ?? [];
   const [editing, setEditing] = useState<Goal | "new" | null>(null);
   const [moving, setMoving] = useState<{ goal: Goal; dir: 1 | -1 } | null>(null);
 
@@ -117,11 +107,11 @@ function Savings() {
         goal={editing}
         onClose={() => setEditing(null)}
         onSave={(g) => {
-          save(goals.some((x) => x.id === g.id) ? goals.map((x) => (x.id === g.id ? g : x)) : [...goals, g]);
+          f.saveGoal(g);
           toast.success(editing === "new" ? "Goal created" : "Goal updated");
           setEditing(null);
         }}
-        onDelete={(id) => { save(goals.filter((x) => x.id !== id)); toast("Goal deleted"); setEditing(null); }}
+        onDelete={(id) => { f.deleteGoal(id); toast("Goal deleted"); setEditing(null); }}
       />
       <MoveDialog
         state={moving}
@@ -130,7 +120,7 @@ function Savings() {
           if (!moving) return;
           const g = moving.goal;
           const saved = Math.max(0, g.saved + moving.dir * amount);
-          save(goals.map((x) => (x.id === g.id ? { ...x, saved } : x)));
+          f.saveGoal({ ...g, saved });
           haptic(10);
           if (moving.dir === 1 && saved >= g.target && g.saved < g.target) toast.success(`${g.name} reached! 🎉`);
           else toast.success(moving.dir === 1 ? `Added ${money(amount)}` : `Withdrew ${money(amount)}`);

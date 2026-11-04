@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, useRef, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { calculateSmartBudget, type SmartBudgetResult } from './smartBudget';
-import { makeSeed, uid, advanceDue, lockoutMs, MAX_ATTEMPTS, convert, fmt, type Expense, type Subscription, type Split, type TxType } from './data';
+import { makeSeed, uid, advanceDue, lockoutMs, MAX_ATTEMPTS, convert, fmt, type Expense, type Subscription, type Split, type Goal, type TxType } from './data';
 import { computeBalances } from './balances';
 import { syncNativeWidget } from './widget';
 import { createCredential, passwordDigest, validateSetup, removeSplit, type ProfileSetup } from './profiles';
@@ -15,6 +15,8 @@ import {
   saveSplitBackend,
   settleSplitBackend,
   deleteSplitBackend,
+  saveGoalBackend,
+  deleteGoalBackend,
   saveBudgetBackend,
   syncUserBackend,
 } from './api';
@@ -26,7 +28,7 @@ export type Persisted = {
   biometric: boolean; budgetAlerts: boolean; lowBalance: number; glancePill: boolean; sheetConnected: boolean; sheetName: string;
   backendUrl: string; lastSync: string | null; monthlyBudget: number; autoBudget: boolean; budgetSpendingRatio: number;
   budgets: Record<string, Record<string, number>>; expenses: Expense[];
-  subscriptions: Subscription[]; splits: Split[]; failedAttempts: number; lockedUntil: number;
+  subscriptions: Subscription[]; splits: Split[]; goals: Goal[]; failedAttempts: number; lockedUntil: number;
 };
 const KEY = 'ledgerly-v1';
 const PROFILES_KEY = 'ledgerly-profiles-v2';
@@ -65,7 +67,16 @@ function useFinanceState() {
       const raw = localStorage.getItem(PROFILES_KEY);
       if (raw) {
         const saved = JSON.parse(raw) as { activeId: string; profiles: Persisted[] };
-        const list = saved.profiles.map(profile => ({ ...defaults(), ...profile }));
+        const list = saved.profiles.map(profile => {
+          let loadedGoals = profile.goals;
+          if (!loadedGoals || loadedGoals.length === 0) {
+            try {
+              const localGoals = JSON.parse(localStorage.getItem(`ledgerly.goals.${profile.profileId}`) || '[]');
+              if (Array.isArray(localGoals) && localGoals.length > 0) loadedGoals = localGoals;
+            } catch {}
+          }
+          return { ...defaults(), ...profile, goals: loadedGoals || [] };
+        });
         const active = list.find(profile => profile.profileId === saved.activeId) ?? list[0];
         if (active) { setS(active); setProfiles(list); profilesRef.current = list; }
       } else {
@@ -305,6 +316,24 @@ function useFinanceState() {
         deleteSplitBackend(url, id, s.profileId).catch(err => console.warn('Backend deleteSplit error:', err));
       }
     },
+    saveGoal: (x: Goal) => {
+      setS(p => {
+        const exists = p.goals.some(g => g.id === x.id);
+        const nextGoals = exists ? p.goals.map(g => (g.id === x.id ? x : g)) : [...p.goals, x];
+        return { ...p, goals: nextGoals };
+      });
+      const url = getBackendUrl();
+      if (url && typeof navigator !== 'undefined' && navigator.onLine) {
+        saveGoalBackend(url, x, s.profileId).catch(err => console.warn('Backend saveGoal error:', err));
+      }
+    },
+    deleteGoal: (id: string) => {
+      setS(p => ({ ...p, goals: p.goals.filter(g => g.id !== id) }));
+      const url = getBackendUrl();
+      if (url && typeof navigator !== 'undefined' && navigator.onLine) {
+        deleteGoalBackend(url, id, s.profileId).catch(err => console.warn('Backend deleteGoal error:', err));
+      }
+    },
     applySmartBudget: (customRatio?: number): SmartBudgetResult => {
       const ratio = customRatio ?? s.budgetSpendingRatio ?? 0.75;
       const res = calculateSmartBudget(s.expenses, s.subscriptions, s.currency, ratio);
@@ -403,13 +432,38 @@ function useFinanceState() {
             remote.splits.forEach(sp => splitMap.set(sp.id, sp));
             const mergedSplits = Array.from(splitMap.values());
 
+            const goalMap = new Map<string, Goal>();
+            prev.goals.forEach(g => goalMap.set(g.id, g));
+            (remote.goals || []).forEach(g => goalMap.set(g.id, g));
+            const mergedGoals = Array.from(goalMap.values());
+
             const mergedBudgets = { ...prev.budgets, ...remote.budgets };
+
+            // Push local-only items created while offline to remote
+            const remoteGoalIds = new Set((remote.goals || []).map(g => g.id));
+            const localOnlyGoals = prev.goals.filter(g => !remoteGoalIds.has(g.id));
+            for (const g of localOnlyGoals) {
+              saveGoalBackend(url, g, s.profileId).catch(err => console.warn('Sync local goal error:', err));
+            }
+
+            const remoteSubIds = new Set((remote.subscriptions || []).map(sub => sub.id));
+            const localOnlySubs = prev.subscriptions.filter(sub => !remoteSubIds.has(sub.id));
+            for (const sub of localOnlySubs) {
+              saveRecurringBackend(url, sub, s.profileId).catch(err => console.warn('Sync local sub error:', err));
+            }
+
+            const remoteSplitIds = new Set((remote.splits || []).map(sp => sp.id));
+            const localOnlySplits = prev.splits.filter(sp => !remoteSplitIds.has(sp.id));
+            for (const sp of localOnlySplits) {
+              saveSplitBackend(url, sp, s.profileId).catch(err => console.warn('Sync local split error:', err));
+            }
 
             return {
               ...prev,
               expenses: mergedExpenses,
               subscriptions: mergedSubs,
               splits: mergedSplits,
+              goals: mergedGoals,
               budgets: mergedBudgets,
               monthlyBudget: remote.monthlyBudget || prev.monthlyBudget,
               lastSync: new Date().toISOString(),
@@ -499,6 +553,7 @@ function useFinanceState() {
       const hasData = (remote.expenses && remote.expenses.length > 0) ||
         (remote.subscriptions && remote.subscriptions.length > 0) ||
         (remote.splits && remote.splits.length > 0) ||
+        (remote.goals && remote.goals.length > 0) ||
         Boolean(remote.user);
 
       if (!hasData) {
@@ -526,6 +581,7 @@ function useFinanceState() {
         expenses: remote.expenses,
         subscriptions: remote.subscriptions,
         splits: remote.splits,
+        goals: remote.goals || [],
         budgets: remote.budgets,
         sheetConnected: true,
         sheetName: 'Google Sheets · Cloud Backup',

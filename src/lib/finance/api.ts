@@ -2,6 +2,7 @@ import {
   type Expense,
   type Subscription,
   type Split,
+  type Goal,
   type CategoryId,
   type Frequency,
   type TxType,
@@ -11,6 +12,7 @@ export interface BackendAllData {
   expenses: Expense[];
   subscriptions: Subscription[];
   splits: Split[];
+  goals: Goal[];
   budgets: Record<string, Record<string, number>>;
   monthlyBudget?: number | undefined;
   user?: {
@@ -69,6 +71,17 @@ interface RawBudget {
   category?: string;
   limit_amount?: number | string;
   limit?: number | string;
+}
+
+interface RawGoal {
+  id?: string | number;
+  name?: string;
+  emoji?: string;
+  target?: number | string;
+  saved?: number | string;
+  deadline?: string;
+  created_at?: string;
+  createdAt?: string;
 }
 
 interface RawUser {
@@ -239,6 +252,7 @@ export async function fetchAllBackendData(
     subscriptions?: RawSubscription[];
     recurring?: RawSubscription[];
     splits?: RawSplit[];
+    goals?: RawGoal[];
     budgets?: RawBudget[];
     categories?: Array<{ id: string; name: string; icon: string; color: string }>;
     user?: RawUser | null;
@@ -281,6 +295,17 @@ export async function fetchAllBackendData(
     expenseId: s.expense_id ? String(s.expense_id) : s.expenseId ? String(s.expenseId) : undefined,
   }));
 
+  // Map goals
+  const goals: Goal[] = (raw.goals || []).map((g) => ({
+    id: String(g.id || ""),
+    name: g.name || "Goal",
+    emoji: g.emoji || "🎯",
+    target: Number(g.target) || 0,
+    saved: Number(g.saved) || 0,
+    ...(g.deadline ? { deadline: String(g.deadline).slice(0, 10) } : {}),
+    createdAt: g.createdAt || g.created_at || new Date().toISOString(),
+  }));
+
   // Map budgets: Record<month, Record<category, limit>>
   const budgets: Record<string, Record<string, number>> = {};
   let monthlyBudget: number | undefined;
@@ -302,8 +327,9 @@ export async function fetchAllBackendData(
     expenses,
     subscriptions,
     splits,
+    goals,
     budgets,
-    monthlyBudget: raw.user?.monthly_budget ? Number(raw.user.monthly_budget) : monthlyBudget,
+    monthlyBudget: raw.user?.monthly_budget !== undefined && raw.user?.monthly_budget !== null && !isNaN(Number(raw.user.monthly_budget)) ? Number(raw.user.monthly_budget) : monthlyBudget,
     user: raw.user || null,
     categories: raw.categories,
     timestamp: raw.timestamp || new Date().toISOString(),
@@ -444,6 +470,49 @@ export async function settleSplitBackend(
 /** Delete split bill */
 export async function deleteSplitBackend(url: string, id: string, userId = "default_user") {
   return callGAS(url, "delete_split", { id, user_id: userId }, "POST");
+}
+
+/** Save or update savings goal */
+export async function saveGoalBackend(url: string, goal: Goal, userId = "default_user") {
+  return callGAS(
+    url,
+    "save_goal",
+    {
+      id: goal.id,
+      user_id: userId,
+      name: goal.name,
+      emoji: goal.emoji,
+      target: goal.target,
+      saved: goal.saved,
+      deadline: goal.deadline || "",
+      created_at: goal.createdAt,
+    },
+    "POST",
+  );
+}
+
+/** Delete savings goal */
+export async function deleteGoalBackend(url: string, id: string, userId = "default_user") {
+  return callGAS(url, "delete_goal", { id, user_id: userId }, "POST");
+}
+
+/** Batch sync savings goals */
+export async function batchSyncGoalsBackend(
+  url: string,
+  items: Goal[],
+  userId = "default_user",
+) {
+  const backendItems = items.map((g) => ({
+    id: g.id,
+    user_id: userId,
+    name: g.name,
+    emoji: g.emoji,
+    target: g.target,
+    saved: g.saved,
+    deadline: g.deadline || "",
+    created_at: g.createdAt,
+  }));
+  return callGAS(url, "batch_sync_goals", { items: backendItems, user_id: userId }, "POST");
 }
 
 /** Upsert user profile */

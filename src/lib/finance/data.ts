@@ -61,6 +61,7 @@ export type Expense = {
 export type Frequency = "daily" | "weekly" | "monthly" | "yearly";
 export type Subscription = { id: string; name: string; amount: number; frequency: Frequency; nextDue: string; category: CategoryId };
 export type Split = { id: string; person: string; note: string; amount: number; settled: boolean; expenseId?: string | undefined };
+export type Goal = { id: string; name: string; emoji: string; target: number; saved: number; deadline?: string | undefined; createdAt: string };
 
 export const PAYMENT_METHODS = ["Card", "Cash", "Bank transfer", "Wallet"];
 
@@ -76,6 +77,7 @@ export function makeSeed() {
     expenses: [] as Expense[],
     subscriptions: [] as Subscription[],
     splits: [] as Split[],
+    goals: [] as Goal[],
   };
 }
 
