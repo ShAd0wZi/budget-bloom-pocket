@@ -88,18 +88,18 @@ function Home() {
       <div className="px-5">
         <section className="rounded-3xl bg-hero p-5 text-hero-foreground shadow-card">
           <div className="flex items-center justify-between">
-            <button onClick={() => shift(-1)} aria-label="Previous month" className="rounded-xl p-1.5 transition hover:bg-white/10 active:scale-90"><ChevronLeft className="h-5 w-5" /></button>
+            <button onClick={() => shift(-1)} aria-label="Previous month" className="rounded-xl p-1.5 transition hover:bg-hero-foreground/10 active:scale-90"><ChevronLeft className="h-5 w-5" /></button>
             <p className="text-sm font-semibold opacity-90">{format(month, "MMMM yyyy")}</p>
-            <button onClick={() => shift(1)} aria-label="Next month" disabled={isThisMonth} className="rounded-xl p-1.5 transition hover:bg-white/10 active:scale-90 disabled:opacity-30"><ChevronRight className="h-5 w-5" /></button>
+            <button onClick={() => shift(1)} aria-label="Next month" disabled={isThisMonth} className="rounded-xl p-1.5 transition hover:bg-hero-foreground/10 active:scale-90 disabled:opacity-30"><ChevronRight className="h-5 w-5" /></button>
           </div>
           <p className="mt-4 text-sm opacity-80">Spent this month</p>
           <p className="font-display text-4xl font-bold tracking-tight">{money(stats.spent)}</p>
           <div className="mt-4 grid grid-cols-2 gap-3">
-            <div className="rounded-2xl bg-white/10 p-3">
+            <div className="rounded-2xl bg-hero-foreground/10 p-3">
               <p className="flex items-center gap-1 text-xs opacity-80"><ArrowDownLeft className="h-3.5 w-3.5" /> Income</p>
               <p className="mt-0.5 font-display text-lg font-bold">{money(stats.earned)}</p>
             </div>
-            <div className="rounded-2xl bg-white/10 p-3">
+            <div className="rounded-2xl bg-hero-foreground/10 p-3">
               <p className="flex items-center gap-1 text-xs opacity-80"><ArrowUpRight className="h-3.5 w-3.5" /> Net</p>
               <p className="mt-0.5 font-display text-lg font-bold">{money(stats.earned - stats.spent)}</p>
             </div>
@@ -109,14 +109,14 @@ function Home() {
               <span className="flex items-center gap-1.5">
                 Monthly budget
                 {f.autoBudget && (
-                  <span className="inline-flex items-center gap-0.5 text-[10px] bg-white/20 px-1.5 py-0.5 rounded-full font-semibold">
+                  <span className="inline-flex items-center gap-0.5 text-[10px] bg-hero-foreground/20 px-1.5 py-0.5 rounded-full font-semibold">
                     <Sparkles className="h-2.5 w-2.5 text-accent" /> Smart ({Math.round((f.budgetSpendingRatio ?? 0.75) * 100)}%)
                   </span>
                 )}
               </span>
               <span>{money(stats.spent)} / {money(f.monthlyBudget)}</span>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-white/15">
+            <div className="h-2 overflow-hidden rounded-full bg-hero-foreground/15">
               <div
                 className={cn("h-full rounded-full transition-all duration-700", budgetPct > 100 ? "bg-destructive" : "bg-accent")}
                 style={{ width: `${Math.min(100, budgetPct)}%` }}
@@ -126,7 +126,7 @@ function Home() {
           </div>
 
           {f.monthlyBudget > 0 && isThisMonth && (
-            <div className="mt-3.5 flex items-center justify-between rounded-2xl bg-white/10 px-3.5 py-2 text-xs">
+            <div className="mt-3.5 flex items-center justify-between rounded-2xl bg-hero-foreground/10 px-3.5 py-2 text-xs">
               <span className="flex items-center gap-1.5 opacity-85">
                 <Sparkles className="h-3.5 w-3.5 text-accent" /> Safe to spend today
               </span>
