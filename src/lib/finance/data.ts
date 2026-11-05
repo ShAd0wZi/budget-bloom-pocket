@@ -1,7 +1,8 @@
 import {
-  Utensils, Car, ShoppingBag, Receipt, Film, HeartPulse, Plane, ShoppingCart,
-  GraduationCap, Briefcase, CircleEllipsis, type LucideIcon,
-} from "lucide-react";
+  IconFood as Utensils, IconTransport as Car, IconShopping as ShoppingBag, IconBills as Receipt,
+  IconFun as Film, IconHealth as HeartPulse, IconTravel as Plane, IconGroceries as ShoppingCart,
+  IconEducation as GraduationCap, IconSalary as Briefcase, IconOther as CircleEllipsis, type AppIcon as LucideIcon,
+} from "@/components/finance/icons";
 
 export type CategoryId =
   | "food" | "transport" | "shopping" | "bills" | "entertainment" | "health"
