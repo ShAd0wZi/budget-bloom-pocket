@@ -1,12 +1,12 @@
-import type { SVGProps } from "react";
+import type { SVGProps, ReactElement } from "react";
 
 /**
  * Ledgerly's own duotone icon set: a soft tinted fill layer plus a rounded
  * stroke, drawn for this app so it doesn't look like a stock icon pack.
  */
-export type AppIcon = (props: SVGProps<SVGSVGElement>) => JSX.Element;
+export type AppIcon = (props: SVGProps<SVGSVGElement>) => ReactElement;
 
-function make(name: string, fill: JSX.Element, stroke: JSX.Element): AppIcon {
+function make(name: string, fill: ReactElement, stroke: ReactElement): AppIcon {
   const Icon: AppIcon = ({ className, ...rest }) => (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className} {...rest}>
       <g fill="currentColor" stroke="none" opacity={0.22}>{fill}</g>
