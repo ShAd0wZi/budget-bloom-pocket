@@ -1,6 +1,7 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useRef, type ReactNode } from "react";
-import { Home, List, PieChart, Repeat, Settings, Plus, WifiOff, Wallet, PiggyBank } from "lucide-react";
+import { Plus, WifiOff } from "lucide-react";
+import { IconHome as Home, IconLedger as List, IconInsights as PieChart, IconPlans as Repeat, IconSettings as Settings, IconWallet as Wallet, IconSavings as PiggyBank } from "./icons";
 import { useFinance, haptic } from "@/lib/finance/store";
 import { checkLaunchIntent } from "@/lib/finance/widget";
 import { LockScreen } from "./LockScreen";
@@ -62,8 +63,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             const active = n.to === "/" ? loc.pathname === "/" : loc.pathname.startsWith(n.to);
             const Icon = n.icon;
             return (
-              <Link key={n.to} to={n.to} onClick={() => haptic(5)} className={cn("flex flex-col items-center gap-0.5 py-1 text-[10px] font-semibold transition", active ? "text-primary" : "text-muted-foreground")}>
-                <Icon className={cn("h-5 w-5 transition", active && "scale-110")} />{n.label}
+              <Link key={n.to} to={n.to} onClick={() => haptic(5)} aria-current={active ? "page" : undefined} className={cn("group flex flex-col items-center gap-1 py-1 text-[10px] font-semibold tracking-wide transition-colors", active ? "text-primary" : "text-muted-foreground hover:text-foreground")}>
+                <span className={cn("grid h-8 w-12 place-items-center rounded-full transition-all duration-300", active ? "bg-primary/15 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--primary)_30%,transparent)]" : "group-active:scale-90")}>
+                  <Icon className={cn("h-[22px] w-[22px] transition-transform duration-300", active && "scale-110")} />
+                </span>{n.label}
               </Link>
             );
           })}
