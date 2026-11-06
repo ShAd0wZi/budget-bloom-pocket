@@ -15,3 +15,5 @@
 - Code.gs serves as the Google Apps Script Web App backend. The app uses offline-first architecture via `src/lib/finance/api.ts` to sync expenses, subscriptions, budgets, and splits to Google Sheets when configured, and operates seamlessly offline/locally when no backend URL is set.
 - Preferences use separate accessible Settings, Profile, Budgets, and Data panels within the existing route; this keeps app settings focused without crowding the main navigation.
 - The lock screen uses a viewport-height flex layout with its keypad bottom-aligned; profile and password controls remain above it for thumb-friendly unlocking.
+- Goal artwork maps existing saved identifiers to a shared SVG icon registry so visual changes never require migrating goal data.
+- Android widget display resources and presentation formatting remain separate from finance calculations and Apps Script synchronization so widget redesigns cannot change money or backend behavior.

@@ -30,8 +30,9 @@ public class LedgerlyWidget extends AppWidgetProvider {
 
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_ledgerly);
         views.setTextViewText(R.id.widget_spent_amount, spent);
-        views.setTextViewText(R.id.widget_cash_text, "💵 " + cash);
-        views.setTextViewText(R.id.widget_account_text, "💳 " + account);
+        // Labels and original icons live in the layout; values stay uncluttered.
+        views.setTextViewText(R.id.widget_cash_text, cash.replaceFirst("^Cash\\s+", ""));
+        views.setTextViewText(R.id.widget_account_text, account.replaceFirst("^Account\\s+", ""));
         views.setTextViewText(R.id.widget_budget_badge, budgetPct);
 
         // Tap on widget body -> Open app

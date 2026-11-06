@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
-import { CalendarDays, Minus, PiggyBank, Plus, Target, Trash2, Trophy } from "lucide-react";
+import { IconPlans as CalendarDays, IconSavings as PiggyBank } from "@/components/finance/icons";
+import { GOAL_ICONS, GoalIcon, IconGoal as Target, IconGoalPlus as Plus, IconGoalMinus as Minus, IconGoalDelete as Trash2, IconGoalAward as Trophy } from "@/components/finance/goal-icons";
 import { toast } from "sonner";
 import { useFinance, haptic } from "@/lib/finance/store";
 import { type Goal } from "@/lib/finance/data";
@@ -27,8 +28,6 @@ export const Route = createFileRoute("/savings")({
 });
 
 export type { Goal };
-
-const EMOJIS = ["🎯", "🏝️", "🚗", "🏠", "💻", "🎓", "💍", "🛡️"];
 
 function Savings() {
   const f = useFinance();
@@ -75,17 +74,17 @@ function Savings() {
           const done = g.saved >= g.target;
           return (
             <Card key={g.id} className="p-4">
-              <button className="flex w-full items-center gap-3 text-left" onClick={() => setEditing(g)} aria-label={`Edit ${g.name}`}>
-                <span className="grid h-11 w-11 place-items-center rounded-2xl bg-muted text-xl">{g.emoji}</span>
+              <Button variant="ghost" className="h-auto w-full justify-start gap-3 whitespace-normal p-0 text-left hover:bg-transparent [&_svg]:size-6" onClick={() => setEditing(g)} aria-label={`Edit ${g.name}`}>
+                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary"><GoalIcon value={g.emoji} className="h-6 w-6" /></span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{g.name}</span>
                   <span className="block text-xs text-muted-foreground tabular-nums">{money(g.saved)} of {money(g.target)}</span>
                 </span>
                 <span className={cn("text-sm font-bold tabular-nums", done ? "text-success" : "text-primary")}>{Math.round(pct)}%</span>
-              </button>
+              </Button>
               <div className="mt-3"><Bar value={pct} color={done ? "var(--success)" : "var(--primary)"} /></div>
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                {done ? <span className="font-semibold text-success">Goal reached 🎉</span> : <span className="tabular-nums">{money(left)} to go</span>}
+                {done ? <span className="flex items-center gap-1 font-semibold text-success"><Trophy className="h-4 w-4" />Goal reached</span> : <span className="tabular-nums">{money(left)} to go</span>}
                 {g.deadline && (
                   <span className={cn("flex items-center gap-1", days !== null && days < 0 && !done && "text-destructive")}>
                     <CalendarDays className="h-3 w-3" />
@@ -157,10 +156,10 @@ function GoalDialog({ goal, onClose, onSave, onDelete }: { goal: Goal | "new" | 
           e.preventDefault(); if (!valid) return;
           onSave({ id: existing?.id ?? crypto.randomUUID(), name: name.trim(), emoji, target: t, saved: existing?.saved ?? 0, ...(deadline ? { deadline } : {}), createdAt: existing?.createdAt ?? new Date().toISOString() });
         }}>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Icon">
-            {EMOJIS.map((e) => (
-              <button type="button" key={e} role="radio" aria-checked={emoji === e} onClick={() => setEmoji(e)}
-                className={cn("grid h-10 w-10 place-items-center rounded-xl bg-muted text-lg transition", emoji === e && "ring-2 ring-primary")}>{e}</button>
+          <div className="grid grid-cols-4 gap-2" role="group" aria-label="Goal icon">
+            {GOAL_ICONS.map(({ value, label, Icon }) => (
+              <Button type="button" variant="secondary" key={value} aria-label={label} title={label} aria-pressed={emoji === value} onClick={() => setEmoji(value)}
+                className={cn("h-12 rounded-xl text-muted-foreground [&_svg]:size-6", emoji === value && "bg-primary/10 text-primary ring-2 ring-primary")}><Icon className="h-6 w-6" /></Button>
             ))}
           </div>
           <div className="space-y-1.5"><Label htmlFor="g-name">Name</Label><Input id="g-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Emergency fund" /></div>
@@ -192,7 +191,7 @@ function MoveDialog({ state, onClose, onConfirm }: { state: { goal: Goal; dir: 1
   return (
     <Dialog open={!!state} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-sm rounded-3xl">
-        <DialogHeader><DialogTitle>{state?.dir === 1 ? "Add to" : "Withdraw from"} {state?.goal.emoji} {state?.goal.name}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle className="flex items-center gap-2 break-words"><GoalIcon value={state?.goal.emoji} className="h-6 w-6 shrink-0 text-primary" /><span className="min-w-0">{state?.dir === 1 ? "Add to" : "Withdraw from"} {state?.goal.name}</span></DialogTitle></DialogHeader>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (valid) onConfirm(n); }}>
           <Input autoFocus aria-label="Amount" inputMode="decimal" type="number" min="0" step="any" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className="h-14 text-center text-2xl font-bold tabular-nums" />
           <div className="flex justify-center gap-2">

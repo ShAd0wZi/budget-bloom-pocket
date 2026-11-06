@@ -104,6 +104,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --background: oklch(0.16 0.012 165);
   --foreground: oklch(0.96 0.01 130);
   --card: oklch(0.21 0.015 165);
@@ -165,5 +166,9 @@
 
 @layer base {
   body { font-family: var(--font-sans); -webkit-tap-highlight-color: transparent; }
-  h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.02em; }
+  h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
