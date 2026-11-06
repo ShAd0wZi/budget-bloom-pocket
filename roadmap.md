@@ -8,3 +8,6 @@
 - [x] Keep app preferences in Settings; move profile, budgets, and data into separate tabs.
 - [x] Review Code.gs and resolve existing errors while preserving frontend-only behavior.
 - [x] Connect the existing Code.gs deployment as the sole backend with offline-first synchronization and full CRUD mirroring.
+- [ ] Verify populated expense dialogs, goal flows and light appearance.
+- [ ] Replace goal emoji artwork with original, accessible goal icons.
+- [ ] Redesign the Android widget to match the in-app balance display; validate available previews without changing the backend.
