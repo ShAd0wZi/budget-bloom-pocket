@@ -6,7 +6,8 @@
 
     <!-- Ledgerly Widget Colors (match app dark theme tokens) -->
     <color name="widget_bg">#121B17</color>
-    <color name="widget_border">#17FFFFFF</color>
+    <color name="widget_border">#2A352E</color>
+    <color name="widget_icon_fill">#25BBEC4C</color>
     <color name="widget_pill_bg">#1C2420</color>
     <color name="widget_btn_primary">#BBEC4C</color>
     <color name="widget_btn_primary_text">#07150A</color>

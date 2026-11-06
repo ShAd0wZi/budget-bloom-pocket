@@ -20,6 +20,6 @@
     <string name="widget_spent_label">Spent this month</string>
     <string name="widget_default_cash">Cash $0.00</string>
     <string name="widget_default_account">Account $0.00</string>
-    <string name="widget_action_expense">+ Expense</string>
-    <string name="widget_action_transfer">⇄ Move Money</string>
+    <string name="widget_action_expense">+ Add expense</string>
+    <string name="widget_action_transfer">⇄ Move money</string>
 </resources>
