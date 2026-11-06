@@ -27,7 +27,7 @@ export const GOAL_ICONS = [
   { value: "🛡️", label: "Emergency fund", Icon: IconShield },
 ] as const;
 
-export function GoalIcon({ value, ...props }: SVGProps<SVGSVGElement> & { value?: string }) {
+export function GoalIcon({ value, ...props }: SVGProps<SVGSVGElement> & { value?: string | undefined }) {
   const Icon = GOAL_ICONS.find((option) => option.value === value)?.Icon ?? IconGoal;
   return <Icon {...props} />;
 }
