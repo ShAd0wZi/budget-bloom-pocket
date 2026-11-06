@@ -137,7 +137,7 @@ function RootComponent() {
         <AppShell>
           <Outlet />
         </AppShell>
-        <Toaster position="top-center" theme="dark" />
+        <Toaster position="bottom-center" theme="system" offset={110} mobileOffset={110} visibleToasts={1} />
       </FinanceProvider>
     </QueryClientProvider>
   );
