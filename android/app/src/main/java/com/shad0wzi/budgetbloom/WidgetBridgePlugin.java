@@ -30,6 +30,18 @@ public class WidgetBridgePlugin extends Plugin {
             .putString("cash", cash)
             .putString("account", account)
             .putString("budgetPct", budgetPct)
+            .putString("month", call.getString("month", "This month"))
+            .putString("total", call.getString("total", "—"))
+            .putString("income", call.getString("income", "—"))
+            .putString("net", call.getString("net", "—"))
+            .putString("budgetAmounts", call.getString("budgetAmounts", "—"))
+            .putString("budgetLabel", call.getString("budgetLabel", "Monthly budget"))
+            .putString("safeToSpend", call.getString("safeToSpend", "No budget set"))
+            .putString("lowBalanceText", call.getString("lowBalanceText", ""))
+            .putInt("budgetProgress", call.getInt("budgetProgress", 0))
+            .putBoolean("cashNegative", call.getBoolean("cashNegative", false))
+            .putBoolean("accountNegative", call.getBoolean("accountNegative", false))
+            .putBoolean("overBudget", call.getBoolean("overBudget", false))
             .apply();
 
         LedgerlyWidget.updateAllWidgets(context);
