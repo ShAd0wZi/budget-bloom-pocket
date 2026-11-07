@@ -11,5 +11,6 @@
 - [x] Verify populated expense dialogs, goal flows and light appearance.
 - [x] Replace goal emoji artwork with original, accessible goal icons.
 - [x] Redesign the Android widget to match the in-app balance display.
-- [ ] Provide matching-size monthly summary and balance home-screen widgets from the supplied card references.
-- [ ] Verify native widget resources and updates; device rendering requires an Android device/emulator.
+- [x] Provide matching-size monthly summary and balance home-screen widgets from the supplied card references.
+- [x] Verify widget XML references and snapshot totals with tests.
+- [ ] Compile and view both native widgets on Android — blocked by unavailable JDK, Android SDK and device/emulator in this environment.

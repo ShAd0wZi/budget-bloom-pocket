@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, useRef, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { calculateSmartBudget, type SmartBudgetResult } from './smartBudget';
-import { makeSeed, uid, advanceDue, lockoutMs, MAX_ATTEMPTS, convert, fmt, type Expense, type Subscription, type Split, type Goal, type TxType } from './data';
+import { makeSeed, uid, advanceDue, lockoutMs, MAX_ATTEMPTS, type Expense, type Subscription, type Split, type Goal, type TxType } from './data';
 import { syncNativeWidget } from './widget';
 import { createWidgetData } from './widget-data';
 import { createCredential, passwordDigest, validateSetup, removeSplit, type ProfileSetup } from './profiles';

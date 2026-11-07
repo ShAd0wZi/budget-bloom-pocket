@@ -38,31 +38,8 @@ public class LedgerlyWidget extends AppWidgetProvider {
         views.setTextColor(R.id.widget_cash_text, context.getColor(prefs.getBoolean("cashNegative", false) ? R.color.widget_alert_text : R.color.widget_text_title));
         views.setTextColor(R.id.widget_account_text, context.getColor(prefs.getBoolean("accountNegative", false) ? R.color.widget_alert_text : R.color.widget_text_title));
 
-        // Tap on widget body -> Open app
-        Intent openAppIntent = new Intent(context, MainActivity.class);
-        openAppIntent.setAction(Intent.ACTION_VIEW);
-        openAppIntent.setData(Uri.parse("ledgerly://action/home"));
-        openAppIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent openAppPending = PendingIntent.getActivity(
-                context, 0, openAppIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        views.setOnClickPendingIntent(R.id.widget_root, openAppPending);
-
-        // Tap on + Expense -> Open Add Expense drawer
-        Intent expenseIntent = new Intent(context, MainActivity.class);
-        expenseIntent.setAction(Intent.ACTION_VIEW);
-        expenseIntent.setData(Uri.parse("ledgerly://action/expense"));
-        expenseIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent expensePending = PendingIntent.getActivity(
-                context, 1, expenseIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-
-        // Tap on Move Money -> Open Move Money drawer
-        Intent transferIntent = new Intent(context, MainActivity.class);
-        transferIntent.setAction(Intent.ACTION_VIEW);
-        transferIntent.setData(Uri.parse("ledgerly://action/transfer"));
-        transferIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent transferPending = PendingIntent.getActivity(
-                context, 2, transferIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        views.setOnClickPendingIntent(R.id.widget_btn_transfer, transferPending);
+        views.setOnClickPendingIntent(R.id.widget_root, actionIntent(context, "home", 0));
+        views.setOnClickPendingIntent(R.id.widget_btn_transfer, actionIntent(context, "transfer", 2));
 
         appWidgetManager.updateAppWidget(appWidgetId, views);
     }
