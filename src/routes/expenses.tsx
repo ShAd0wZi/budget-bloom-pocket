@@ -7,6 +7,7 @@ import { useFinance, haptic } from "@/lib/finance/store";
 import { CATEGORIES, sortByDateDesc, toCSV, type Expense, type TxType } from "@/lib/finance/data";
 import { Card, CategoryIcon, EmptyState, PageHeader, useMoney } from "@/components/finance/ui";
 import { cn } from "@/lib/utils";
+import { spendingSummary } from "@/lib/finance/spending-summary";
 
 export const Route = createFileRoute("/expenses")({
   head: () => ({
@@ -45,6 +46,7 @@ function Expenses() {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<string>("all");
   const [type, setType] = useState<"all" | TxType>("all");
+  const spending = spendingSummary(f.expenses, f.currency, f.monthlyBudget);
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -92,6 +94,27 @@ function Expenses() {
           </button>
         }
       />
+
+      <section aria-label="Spending summary" className="mb-5 px-5">
+        <div className="grid grid-cols-2 gap-3">
+          <Card className="min-w-0 p-4">
+            <p className="text-xs text-muted-foreground">Spent today</p>
+            <p className="mt-1 break-words font-display text-lg font-bold tabular-nums text-primary">{money(spending.todaySpent)}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{format(new Date(), "MMM d")}</p>
+          </Card>
+          <Card className="min-w-0 p-4">
+            <p className="text-xs text-muted-foreground">Spent this week</p>
+            <p className="mt-1 break-words font-display text-lg font-bold tabular-nums">{money(spending.weekSpent)}</p>
+            <p className="mt-1 text-xs text-muted-foreground">Mon – Sun</p>
+          </Card>
+        </div>
+        {f.monthlyBudget > 0 && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-primary/10 px-4 py-3">
+            <span className="text-xs text-muted-foreground">Safe to spend today</span>
+            <span className="text-sm font-bold tabular-nums text-primary">{spending.budgetReached ? "Budget reached" : `${money(spending.safeToday)} / day`}</span>
+          </div>
+        )}
+      </section>
 
       {/* search */}
       <div className="px-5">

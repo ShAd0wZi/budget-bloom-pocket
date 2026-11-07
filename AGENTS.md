@@ -18,3 +18,4 @@
 - Goal artwork maps existing saved identifiers to a shared SVG icon registry so visual changes never require migrating goal data.
 - Android widget display resources and presentation formatting remain separate from finance calculations and Apps Script synchronization so widget redesigns cannot change money or backend behavior.
 - The balance and monthly-summary Android providers share one app-generated presentation snapshot and equal launcher dimensions; each updates only its own widget IDs so either can be added independently.
+- Expenses spending summaries use all expense transactions in the profile currency, local calendar days and Monday–Sunday weeks, independently of list filters, so searches cannot misrepresent overall spending.
