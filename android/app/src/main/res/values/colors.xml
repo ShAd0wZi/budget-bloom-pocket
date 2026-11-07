@@ -15,4 +15,10 @@
     <color name="widget_text_title">#EFF3EC</color>
     <color name="widget_text_subtitle">#909C92</color>
     <color name="widget_text_accent">#BBEC4C</color>
+    <color name="widget_hero_start">#0D3827</color>
+    <color name="widget_hero_end">#081F19</color>
+    <color name="widget_hero_pill">#22EFF3EC</color>
+    <color name="widget_total_bg">#242F1D</color>
+    <color name="widget_alert_bg">#30211F</color>
+    <color name="widget_alert_text">#F4514F</color>
 </resources>

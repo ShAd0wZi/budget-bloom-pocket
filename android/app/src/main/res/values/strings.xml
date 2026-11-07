@@ -14,8 +14,10 @@
     <string name="shortcut_profiles_long">Switch active profile</string>
 
     <!-- Widget Strings -->
-    <string name="widget_name">Ledgerly Balance</string>
-    <string name="widget_description">Glance at cash, account balances, and quick actions</string>
+    <string name="widget_name">Ledgerly · Balances</string>
+    <string name="widget_description">Cash in hand, account, total balance and low balance alerts</string>
+    <string name="widget_summary_name">Ledgerly · Monthly summary</string>
+    <string name="widget_summary_description">Monthly spending, income, net, budget and safe-to-spend allowance</string>
     <string name="widget_default_spent">$0.00</string>
     <string name="widget_spent_label">Spent this month</string>
     <string name="widget_default_cash">Cash $0.00</string>

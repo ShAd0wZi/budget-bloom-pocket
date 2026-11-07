@@ -17,3 +17,4 @@
 - The lock screen uses a viewport-height flex layout with its keypad bottom-aligned; profile and password controls remain above it for thumb-friendly unlocking.
 - Goal artwork maps existing saved identifiers to a shared SVG icon registry so visual changes never require migrating goal data.
 - Android widget display resources and presentation formatting remain separate from finance calculations and Apps Script synchronization so widget redesigns cannot change money or backend behavior.
+- The balance and monthly-summary Android providers share one app-generated presentation snapshot and equal launcher dimensions; each updates only its own widget IDs so either can be added independently.

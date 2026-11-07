@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.view.View;
 import android.widget.RemoteViews;
 
 public class LedgerlyWidget extends AppWidgetProvider {
@@ -23,17 +24,19 @@ public class LedgerlyWidget extends AppWidgetProvider {
 
     static void updateAppWidget(Context context, AppWidgetManager appWidgetManager, int appWidgetId) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        String spent = prefs.getString("spent", "$0.00");
         String cash = prefs.getString("cash", "Cash $0.00");
         String account = prefs.getString("account", "Account $0.00");
-        String budgetPct = prefs.getString("budgetPct", "Budget 0%");
 
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_ledgerly);
-        views.setTextViewText(R.id.widget_spent_amount, spent);
         // Labels and original icons live in the layout; values stay uncluttered.
         views.setTextViewText(R.id.widget_cash_text, cash.replaceFirst("^Cash\\s+", ""));
         views.setTextViewText(R.id.widget_account_text, account.replaceFirst("^Account\\s+", ""));
-        views.setTextViewText(R.id.widget_budget_badge, budgetPct);
+        views.setTextViewText(R.id.widget_total, prefs.getString("total", "—"));
+        String alert = prefs.getString("lowBalanceText", "");
+        views.setTextViewText(R.id.widget_alert, alert);
+        views.setViewVisibility(R.id.widget_alert, alert == null || alert.isEmpty() ? View.GONE : View.VISIBLE);
+        views.setTextColor(R.id.widget_cash_text, context.getColor(prefs.getBoolean("cashNegative", false) ? R.color.widget_alert_text : R.color.widget_text_title));
+        views.setTextColor(R.id.widget_account_text, context.getColor(prefs.getBoolean("accountNegative", false) ? R.color.widget_alert_text : R.color.widget_text_title));
 
         // Tap on widget body -> Open app
         Intent openAppIntent = new Intent(context, MainActivity.class);
@@ -51,7 +54,6 @@ public class LedgerlyWidget extends AppWidgetProvider {
         expenseIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent expensePending = PendingIntent.getActivity(
                 context, 1, expenseIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        views.setOnClickPendingIntent(R.id.widget_btn_expense, expensePending);
 
         // Tap on Move Money -> Open Move Money drawer
         Intent transferIntent = new Intent(context, MainActivity.class);
@@ -65,6 +67,14 @@ public class LedgerlyWidget extends AppWidgetProvider {
         appWidgetManager.updateAppWidget(appWidgetId, views);
     }
 
+    static PendingIntent actionIntent(Context context, String action, int requestCode) {
+        Intent intent = new Intent(context, MainActivity.class);
+        intent.setAction(Intent.ACTION_VIEW);
+        intent.setData(Uri.parse("ledgerly://action/" + action));
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        return PendingIntent.getActivity(context, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
     public static void updateAllWidgets(Context context) {
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         ComponentName widget = new ComponentName(context, LedgerlyWidget.class);
@@ -74,5 +84,7 @@ public class LedgerlyWidget extends AppWidgetProvider {
                 updateAppWidget(context, manager, id);
             }
         }
+        int[] summaryIds = manager.getAppWidgetIds(new ComponentName(context, LedgerlySummaryWidget.class));
+        for (int id : summaryIds) LedgerlySummaryWidget.updateSummary(context, manager, id);
     }
 }
