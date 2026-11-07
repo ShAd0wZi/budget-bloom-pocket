@@ -6,6 +6,17 @@ export interface WidgetData {
   account: string;
   budgetPct: string;
   month: string;
+  total: string;
+  income: string;
+  net: string;
+  budgetProgress: number;
+  budgetAmounts: string;
+  budgetLabel: string;
+  safeToSpend: string;
+  lowBalanceText: string;
+  cashNegative: boolean;
+  accountNegative: boolean;
+  overBudget: boolean;
 }
 
 interface WidgetBridgePluginType {

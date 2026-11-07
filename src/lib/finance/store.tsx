@@ -2,8 +2,8 @@ import { createContext, useContext, useEffect, useMemo, useState, useRef, type R
 import { toast } from 'sonner';
 import { calculateSmartBudget, type SmartBudgetResult } from './smartBudget';
 import { makeSeed, uid, advanceDue, lockoutMs, MAX_ATTEMPTS, convert, fmt, type Expense, type Subscription, type Split, type Goal, type TxType } from './data';
-import { computeBalances } from './balances';
 import { syncNativeWidget } from './widget';
+import { createWidgetData } from './widget-data';
 import { createCredential, passwordDigest, validateSetup, removeSplit, type ProfileSetup } from './profiles';
 import {
   fetchAllBackendData,
@@ -108,27 +108,14 @@ function useFinanceState() {
   // Sync snapshot to native Android Home Screen Widget
   useEffect(() => {
     if (!ready || !s.setupCompleted) return;
-    const now = new Date();
-    const y = now.getFullYear(), m = now.getMonth();
-    let spent = 0;
-    for (const e of s.expenses) {
-      const d = new Date(e.date);
-      if (d.getFullYear() === y && d.getMonth() === m && e.type === 'expense') {
-        spent += convert(e.amount, e.currency, s.currency);
-      }
-    }
-    const b = computeBalances(s.expenses, (amt, cur) => convert(amt, cur, s.currency));
-    const budgetPct = s.monthlyBudget > 0 ? `${Math.round((spent / s.monthlyBudget) * 100)}% of budget` : 'No budget set';
-    const month = now.toLocaleDateString('en-US', { month: 'short' });
-
-    void syncNativeWidget({
-      spent: fmt(spent, s.currency),
-      cash: fmt(b.cash, s.currency),
-      account: fmt(b.account, s.currency),
-      budgetPct,
-      month,
-    });
-  }, [s.expenses, s.currency, s.monthlyBudget, ready, s.setupCompleted]);
+    const update = () => void syncNativeWidget(createWidgetData(
+      s.expenses, s.currency, s.monthlyBudget, s.lowBalance, s.autoBudget, s.budgetSpendingRatio,
+    ));
+    update();
+    const onVisible = () => { if (document.visibilityState === 'visible') update(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [s.expenses, s.currency, s.monthlyBudget, s.lowBalance, s.autoBudget, s.budgetSpendingRatio, ready, s.setupCompleted]);
 
   // Auto-sync: push pending changes to Google Sheets shortly after any change, on unlock, when back online, and every minute while pending.
   const syncRef = useRef<(u?: string, q?: boolean) => Promise<void>>(async () => {});
