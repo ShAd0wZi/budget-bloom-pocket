@@ -40,6 +40,7 @@ export function ExpenseForm() {
   const [method, setMethod] = useState("Card");
   const [receipt, setReceipt] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
+  const [extrasOpen, setExtrasOpen] = useState(false);
   const [listening, setListening] = useState(false);
   const cam = useRef<HTMLInputElement>(null);
   const gal = useRef<HTMLInputElement>(null);
@@ -57,6 +58,7 @@ export function ExpenseForm() {
     setType(e?.type ?? f.formOpen.initialType ?? "expense");
     setMethod(e?.paymentMethod ?? "Card");
     setReceipt(e?.receipt);
+    setExtrasOpen(Boolean(e?.note || e?.receipt));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [f.formOpen]);
 
@@ -81,7 +83,7 @@ export function ExpenseForm() {
     const Ctor = W.SpeechRecognition ?? W.webkitSpeechRecognition;
     if (!Ctor) { toast.error("Voice input isn't supported on this device"); return; }
     const r = new Ctor(); r.lang = "en-US"; r.interimResults = false;
-    r.onresult = (e) => { const t = e.results[0]![0].transcript.trim(); if (!t) return; setSmart(t); applySmart(t); };
+    r.onresult = (e) => { const t = e.results[0]?.[0]?.transcript.trim(); if (!t) return; setSmart(t); applySmart(t); };
     r.onerror = () => toast.error("Couldn't hear that — try again");
     r.onend = () => setListening(false);
     setListening(true); r.start();
@@ -98,11 +100,11 @@ export function ExpenseForm() {
     if (!num || num <= 0) { toast.error("Enter an amount greater than 0"); return; }
     setBusy(true);
     await new Promise((r) => setTimeout(r, 350));
-    const cat = CATEGORIES.find((c) => c.id === category) ?? CATEGORIES[CATEGORIES.length - 1]!;
+    const cat = CATEGORIES.find((c) => c.id === category) ?? CATEGORIES[CATEGORIES.length - 1];
     const defaultTitle =
       type === "transfer"
         ? (method === "Cash" ? "Transfer to Cash" : "Transfer to Account")
-        : cat.label;
+        : cat?.label ?? "Expense";
     f.saveExpense({
       id: editing?.id,
       amount: num,
@@ -135,24 +137,15 @@ export function ExpenseForm() {
               ? "Transfer money between your cash and account."
               : type === "income"
                 ? "Record money received."
-                : "Type naturally or fill in the details."}
+                : "Record your spending."}
           </DrawerDescription>
         </DrawerHeader>
         <div className="space-y-5 overflow-y-auto px-4 pb-6">
-          {/* smart bar */}
-          <div className="flex items-center gap-2 rounded-2xl border bg-muted/50 p-1.5 pl-3">
-            <Sparkles className="h-4 w-4 shrink-0 text-primary" />
-            <input value={smart} onChange={(e) => setSmart(e.target.value)} onKeyDown={(e) => e.key === "Enter" && applySmart(smart)}
-              placeholder={type === "transfer" ? "e.g. transfer 50 to cash" : "45 coffee with team"} aria-label="Smart input" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
-            <Button size="icon" variant="ghost" className={cn("rounded-xl", listening && "animate-pulse text-destructive")} onClick={voice} aria-label="Voice input"><Mic className="h-4 w-4" /></Button>
-            <Button size="sm" className="rounded-xl" onClick={() => applySmart(smart)} disabled={!smart.trim()}>Fill</Button>
-          </div>
-
           {/* type */}
-          <div className="grid grid-cols-3 gap-1 rounded-2xl bg-muted p-1" role="radiogroup" aria-label="Entry type">
+          <div className="grid grid-cols-3 gap-1 rounded-2xl bg-muted p-1" role="group" aria-label="Entry type">
             {(["expense", "income", "transfer"] as TxType[]).map((t) => (
-              <button key={t} role="radio" aria-checked={type === t} onClick={() => setType(t)}
-                className={cn("rounded-xl py-2 text-sm font-semibold capitalize transition", type === t ? "bg-card text-foreground shadow-card" : "text-muted-foreground")}>{t}</button>
+              <Button variant="ghost" key={t} aria-pressed={type === t} onClick={() => setType(t)}
+                className={cn("rounded-xl py-2 text-sm font-semibold capitalize transition", type === t ? "bg-card text-foreground shadow-card" : "text-muted-foreground")}>{t}</Button>
             ))}
           </div>
 
@@ -193,10 +186,10 @@ export function ExpenseForm() {
               <Label>Category</Label>
               <div className="mt-2 grid grid-cols-4 gap-2">
                 {CATEGORIES.map((c) => { const Icon = c.icon; const on = c.id === category; return (
-                  <button key={c.id} onClick={() => { setCategory(c.id); haptic(5); }} aria-pressed={on}
-                    className={cn("flex flex-col items-center gap-1 rounded-2xl border p-2 text-[11px] font-medium transition active:scale-95", on ? "border-primary bg-primary/10" : "border-transparent bg-muted/60")}>
+                  <Button variant="ghost" key={c.id} onClick={() => { setCategory(c.id); haptic(5); }} aria-pressed={on}
+                    className={cn("h-auto min-h-14 flex flex-col items-center gap-1 rounded-xl border px-1 py-2 text-[11px] font-medium transition active:scale-95", on ? "border-primary bg-primary/10" : "border-transparent bg-muted/60")}>
                     <Icon className="h-5 w-5" style={{ color: c.color }} />{c.label}
-                  </button>); })}
+                  </Button>); })}
               </div>
             </div>
           ) : (
@@ -237,6 +230,17 @@ export function ExpenseForm() {
             </div>
           </div>
 
+          <Button variant="ghost" className="w-full justify-between text-muted-foreground" aria-expanded={extrasOpen} aria-controls="expense-extras" onClick={() => setExtrasOpen(!extrasOpen)}>More options<span aria-hidden="true">{extrasOpen ? "−" : "+"}</span></Button>
+          {extrasOpen && <div id="expense-extras" className="space-y-4 border-t pt-4">
+          {/* smart bar */}
+          <div className="flex items-center gap-2 rounded-2xl border bg-muted/50 p-1.5 pl-3">
+            <Sparkles className="h-4 w-4 shrink-0 text-primary" />
+            <input value={smart} onChange={(e) => setSmart(e.target.value)} onKeyDown={(e) => e.key === "Enter" && applySmart(smart)}
+              placeholder={type === "transfer" ? "e.g. transfer 50 to cash" : "45 coffee with team"} aria-label="Smart input" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+            <Button size="icon" variant="ghost" className={cn("rounded-xl", listening && "animate-pulse text-destructive")} onClick={voice} aria-label="Voice input"><Mic className="h-4 w-4" /></Button>
+            <Button size="sm" className="rounded-xl" onClick={() => applySmart(smart)} disabled={!smart.trim()}>Fill</Button>
+          </div>
+
           <div className="space-y-2"><Label htmlFor="note">Note</Label><Textarea id="note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a description" /></div>
 
           {/* receipt */}
@@ -256,6 +260,8 @@ export function ExpenseForm() {
               </div>
             )}
           </div>
+
+          </div>}
 
           <Button size="lg" className="h-14 w-full rounded-2xl text-base" onClick={save} disabled={busy}>
             {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : editing ? "Save changes" : type === "transfer" ? "Move funds" : type === "income" ? "Save income" : "Save expense"}

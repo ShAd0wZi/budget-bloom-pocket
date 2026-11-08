@@ -3,13 +3,14 @@ import { useMemo, useState } from "react";
 import { format } from "date-fns";
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CheckCircle2, ChevronLeft, ChevronRight, CloudUpload,
-  Repeat, Sparkles, Wallet,
+  Sparkles, LockKeyhole,
 } from "lucide-react";
 import { useFinance, haptic } from "@/lib/finance/store";
 import { sortByDateDesc, getCategory } from "@/lib/finance/data";
 import { Card, CategoryIcon, PageHeader, useMoney } from "@/components/finance/ui";
 import { BalanceCard } from "@/components/finance/BalanceCard";
 import { BankSmsDetector } from "@/components/finance/BankSmsDetector";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -74,13 +75,13 @@ function Home() {
         title={`Hi, ${f.userName}`}
         subtitle={format(new Date(), "EEEE, MMMM d")}
         right={
-          <button
+          <Button variant="ghost" size="icon"
             onClick={() => { haptic(5); f.lock(); }}
             aria-label="Lock app"
             className="grid h-11 w-11 place-items-center rounded-2xl bg-hero text-hero-foreground shadow-card transition active:scale-90"
           >
-            <Wallet className="h-5 w-5" />
-          </button>
+            <LockKeyhole className="h-5 w-5" />
+          </Button>
         }
       />
 
@@ -93,18 +94,18 @@ function Home() {
             <button onClick={() => shift(1)} aria-label="Next month" disabled={isThisMonth} className="rounded-xl p-1.5 transition hover:bg-hero-foreground/10 active:scale-90 disabled:opacity-30"><ChevronRight className="h-5 w-5" /></button>
           </div>
           <p className="mt-4 text-sm opacity-80">Spent this month</p>
-          <p className="font-display text-4xl font-bold tracking-tight">{money(stats.spent)}</p>
+          <p className="break-words font-display text-3xl font-bold tabular-nums">{money(stats.spent)}</p>
           <div className="mt-4 grid grid-cols-2 gap-3">
-            <div className="rounded-2xl bg-hero-foreground/10 p-3">
+            <div className="min-w-0">
               <p className="flex items-center gap-1 text-xs opacity-80"><ArrowDownLeft className="h-3.5 w-3.5" /> Income</p>
-              <p className="mt-0.5 font-display text-lg font-bold">{money(stats.earned)}</p>
+              <p className="mt-0.5 break-words font-display text-lg font-bold tabular-nums">{money(stats.earned)}</p>
             </div>
-            <div className="rounded-2xl bg-hero-foreground/10 p-3">
+            <div className="min-w-0">
               <p className="flex items-center gap-1 text-xs opacity-80"><ArrowUpRight className="h-3.5 w-3.5" /> Net</p>
-              <p className="mt-0.5 font-display text-lg font-bold">{money(stats.earned - stats.spent)}</p>
+              <p className="mt-0.5 break-words font-display text-lg font-bold tabular-nums">{money(stats.earned - stats.spent)}</p>
             </div>
           </div>
-          <div className="mt-4">
+          {f.monthlyBudget > 0 && <div className="mt-4">
             <div className="mb-1.5 flex justify-between text-xs opacity-90">
               <span className="flex items-center gap-1.5">
                 Monthly budget
@@ -123,7 +124,7 @@ function Home() {
               />
             </div>
             {budgetPct > 100 && <p className="mt-1.5 text-xs font-semibold text-accent">Over budget by {money(stats.spent - f.monthlyBudget)}</p>}
-          </div>
+          </div>}
 
           {f.monthlyBudget > 0 && isThisMonth && (
             <div className="mt-3.5 flex items-center justify-between rounded-2xl bg-hero-foreground/10 px-3.5 py-2 text-xs">
@@ -140,38 +141,13 @@ function Home() {
 
       <div className="mt-5 px-5"><BalanceCard /></div>
 
-      {/* quick actions */}
-      <div className="mt-5 px-5">
-        <button
-          onClick={() => { haptic(8); void f.sync(); }}
-          disabled={f.syncing}
-          className="flex w-full items-center gap-3 rounded-3xl border bg-card p-4 text-left shadow-card transition active:scale-95 disabled:opacity-60"
-        >
-          <span className="grid h-10 w-10 place-items-center rounded-2xl bg-primary/10 text-primary">
-            <CloudUpload className={cn("h-5 w-5", f.syncing && "animate-bounce")} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center justify-between">
-              <span className="block text-sm font-semibold">{f.syncing ? "Syncing…" : "Sync now"}</span>
-              {f.sheetConnected && (
-                <span className="flex items-center gap-1 text-[11px] font-semibold text-success">
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Sheets
-                </span>
-              )}
-            </div>
-            <span className="block text-xs text-muted-foreground truncate">
-              {f.lastSync
-                ? `Last ${format(new Date(f.lastSync), "MMM d, h:mm a")}`
-                : f.backendUrl
-                  ? "Tap to sync with Google Sheets"
-                  : "Tap to sync locally"}
-            </span>
-          </div>
-        </button>
-      </div>
+      {(f.sheetConnected || f.syncing) && <div role="status" className="mt-3 flex items-center justify-between gap-3 px-6 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1.5"><CheckCircle2 className="h-3.5 w-3.5 text-success" />{f.syncing ? "Saving changes…" : f.expenses.some((e) => !e.synced) ? "Changes waiting to sync" : "Up to date"}</span>
+        {f.expenses.some((e) => !e.synced) && <Button variant="ghost" size="sm" disabled={f.syncing} onClick={() => void f.sync()} aria-label="Retry sync"><CloudUpload />Retry</Button>}
+      </div>}
 
       {/* upcoming renewals */}
-      <div className="mt-6 px-5">
+      {upcoming.length > 0 && <div className="mt-6 px-5">
         <div className="mb-2 flex items-center justify-between">
           <h2 className="font-display text-lg font-bold">Upcoming renewals</h2>
           <Link to="/commitments" className="text-sm font-semibold text-primary">See all</Link>
@@ -205,7 +181,7 @@ function Home() {
             })}
           </Card>
         )}
-      </div>
+      </div>}
 
       {/* recent activity */}
       <div className="mt-6 px-5">
@@ -213,7 +189,7 @@ function Home() {
           <h2 className="font-display text-lg font-bold">Recent activity</h2>
           <Link to="/expenses" className="text-sm font-semibold text-primary">See all</Link>
         </div>
-        <Card className="divide-y p-0">
+        {recent.length === 0 ? <div className="border-t py-5"><p className="text-sm text-muted-foreground">No transactions yet.</p><Button className="mt-3" onClick={() => f.openForm()}>Add expense</Button></div> : <Card className="divide-y p-0">
           {recent.map((e) => {
             const c = getCategory(e.category);
             const income = e.type === "income";
@@ -240,17 +216,12 @@ function Home() {
               </button>
             );
           })}
-        </Card>
+        </Card>}
 
         {/* Bank SMS Detector */}
-        <div className="mt-3">
-          <BankSmsDetector />
-        </div>
+        <details className="mt-5 border-t pt-3"><summary className="cursor-pointer text-xs font-semibold text-muted-foreground">Import a bank message</summary><div className="mt-3"><BankSmsDetector /></div></details>
       </div>
 
-      <div className="mt-6 flex items-center justify-center gap-1.5 pb-2 text-xs text-muted-foreground">
-        <Repeat className="h-3.5 w-3.5" /> All data stays on this device · mirrors to sheet when connected
-      </div>
     </div>
   );
 }
