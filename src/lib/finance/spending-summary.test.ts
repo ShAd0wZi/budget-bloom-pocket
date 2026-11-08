@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { spendingSummary } from './spending-summary';
+import { dailySpendingTotals, spendingSummary } from './spending-summary';
 import type { Expense } from './data';
 const tx = (amount: number, date: string, type: Expense['type'] = 'expense', currency = 'LKR') => ({ amount, date, type, currency }) as Expense;
 describe('Expenses spending summaries', () => {
+  it('shows the complete expense spend for each date, excluding income and transfers', () => {
+    const totals = dailySpendingTotals([tx(100, '2026-11-07T00:00:00'), tx(200, '2026-11-07T23:59:59'), tx(50, '2026-11-08T00:00:00'), tx(900, '2026-11-07', 'income'), tx(500, '2026-11-07', 'transfer')], 'LKR');
+    expect(totals.get('2026-11-07')).toBe(300);
+    expect(totals.get('2026-11-08')).toBe(50);
+    expect(totals.size).toBe(2);
+  });
+  it('converts each date total to the profile currency and keeps different years separate', () => {
+    const totals = dailySpendingTotals([tx(92, '2026-11-07T12:00:00', 'expense', 'EUR'), tx(25, '2025-11-07T12:00:00', 'expense', 'USD')], 'USD');
+    expect(totals.get('2026-11-07')).toBeCloseTo(100);
+    expect(totals.get('2025-11-07')).toBe(25);
+  });
   it('totals today and Monday–Sunday week without counting income or transfers', () => {
     const result = spendingSummary([tx(100, '2026-11-07T10:00:00'), tx(200, '2026-11-02T00:00:00'), tx(400, '2026-11-01T23:59:59'), tx(900, '2026-11-07', 'income'), tx(500, '2026-11-07', 'transfer')], 'LKR', 7450, new Date(2026, 10, 7));
     expect(result.todaySpent).toBe(100);

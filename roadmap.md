@@ -1,4 +1,6 @@
 # Tasks
+- [ ] Show each day's spending beside its expense-list date, with verified totals.
+- [ ] Simplify crowded frontend screens and verify populated phone and desktop views.
 - [x] Add expense detail view from expense and recent activity rows.
 - [x] Add local profile creation, switching, and simulated sign-in.
 - [x] Add one-time setup for name, email, currency, sheet preference, and protection.

@@ -62,7 +62,6 @@ function Insights() {
 
   const maxTrend = Math.max(1, ...trend.map((t) => t.total));
   const isThisMonth = format(month, "yyyy-MM") === format(new Date(), "yyyy-MM");
-  const top = data.cats[0];
   const savingsRate = data.earned > 0 ? Math.max(0, ((data.earned - data.spent) / data.earned) * 100) : 0;
 
   const shift = (n: number) => {
@@ -86,14 +85,14 @@ function Insights() {
 
       {/* summary */}
       <div className="grid grid-cols-2 gap-3 px-5">
-        <Card>
+        <Card className="min-w-0 p-4">
           <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><TrendingDown className="h-3.5 w-3.5 text-destructive" /> Spent</p>
-          <p className="mt-1 font-display text-2xl font-bold">{money(data.spent)}</p>
+          <p className="mt-1 break-words font-display text-lg font-bold tabular-nums">{money(data.spent)}</p>
           <p className="mt-1 text-xs text-muted-foreground">{f.monthlyBudget > 0 ? `${Math.round((data.spent / f.monthlyBudget) * 100)}% of budget` : "No budget set"}</p>
         </Card>
-        <Card>
+        <Card className="min-w-0 p-4">
           <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"><TrendingUp className="h-3.5 w-3.5 text-success" /> Saved</p>
-          <p className="mt-1 font-display text-2xl font-bold">{money(Math.max(0, data.earned - data.spent))}</p>
+          <p className="mt-1 break-words font-display text-lg font-bold tabular-nums">{money(Math.max(0, data.earned - data.spent))}</p>
           <p className="mt-1 text-xs text-muted-foreground">{data.earned > 0 ? `${Math.round(savingsRate)}% savings rate` : "No income logged"}</p>
         </Card>
       </div>
@@ -107,22 +106,9 @@ function Insights() {
               <div className="bg-warning" style={{ width: `${(data.pocket.cash / data.spent) * 100}%` }} />
               <div className="bg-primary" style={{ width: `${(data.pocket.account / data.spent) * 100}%` }} />
             </div>
-            <div className="mt-2 flex justify-between text-xs">
+            <div className="mt-2 flex flex-wrap justify-between gap-2 text-xs tabular-nums">
               <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-warning" />Cash {money(data.pocket.cash)}</span>
               <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-primary" />Account {money(data.pocket.account)}</span>
-            </div>
-          </Card>
-        </div>
-      )}
-
-      {/* top category callout */}
-      {top && (
-        <div className="mt-4 px-5">
-          <Card className="flex items-center gap-3 bg-hero text-hero-foreground">
-            <CategoryIcon id={top[0]} size="lg" />
-            <div>
-              <p className="text-xs opacity-80">Top category this month</p>
-              <p className="font-display text-lg font-bold">{getCategory(top[0]).label} · {money(top[1])}</p>
             </div>
           </Card>
         </div>
@@ -132,7 +118,7 @@ function Insights() {
       <div className="mt-6 px-5">
         <h2 className="mb-2 font-display text-lg font-bold">By category</h2>
         {data.cats.length === 0 ? (
-          <Card><EmptyState icon={<PieChart className="h-8 w-8" />} title="No spending yet" body="Log some expenses this month and your breakdown will appear here." /></Card>
+          <EmptyState icon={<PieChart className="h-8 w-8" />} title="No spending yet" body={format(month, "MMMM yyyy")} />
         ) : (
           <Card className="space-y-4">
             {data.cats.map(([id, total]) => {
@@ -160,11 +146,10 @@ function Insights() {
         <Card>
           <div className="flex h-36 items-end gap-2" role="img" aria-label="Bar chart of spending over the last six months">
             {trend.map((t, i) => (
-              <div key={i} className="flex flex-1 flex-col items-center gap-1.5">
-                <span className="text-[10px] font-semibold text-muted-foreground">{t.total > 0 ? money(t.total).replace(/\.00$/, "") : ""}</span>
+              <div key={i} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5" title={`${t.label}: ${money(t.total)}`}>
                 <div
                   className={cn("w-full rounded-t-lg transition-all duration-700", i === trend.length - 1 ? "bg-primary" : "bg-primary/25")}
-                  style={{ height: `${Math.max(4, (t.total / maxTrend) * 100)}%` }}
+                  style={{ height: `${Math.max(4, (t.total / maxTrend) * 110)}px` }}
                 />
                 <span className="text-[10px] font-semibold text-muted-foreground">{t.label}</span>
               </div>
@@ -174,7 +159,7 @@ function Insights() {
       </div>
 
       {/* category budgets */}
-      <div className="mt-6 px-5">
+      {CATEGORIES.some((c) => (f.budgets[format(month, "yyyy-MM")]?.[c.id] ?? 0) > 0) && <div className="mt-6 px-5">
         <h2 className="mb-2 font-display text-lg font-bold">Category budgets</h2>
         <Card className="space-y-4">
           {CATEGORIES.filter((c) => (f.budgets[format(month, "yyyy-MM")]?.[c.id] ?? 0) > 0).length === 0 && (
@@ -199,7 +184,7 @@ function Insights() {
             );
           })}
         </Card>
-      </div>
+      </div>}
     </div>
   );
 }

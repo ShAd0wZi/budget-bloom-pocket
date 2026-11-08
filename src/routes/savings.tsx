@@ -46,11 +46,10 @@ function Savings() {
     <main className="animate-rise">
       <PageHeader
         title="Savings & goals"
-        subtitle="Put money aside with purpose"
-        right={<Button size="sm" className="rounded-2xl" onClick={() => setEditing("new")}><Plus className="h-4 w-4" />Goal</Button>}
+        right={goals.length > 0 ? <Button size="icon" aria-label="Create a goal" className="rounded-xl" onClick={() => setEditing("new")}><Plus /></Button> : undefined}
       />
 
-      <div className="px-5">
+      {goals.length > 0 && <div className="px-5">
         <section className="rounded-3xl bg-hero p-5 text-hero-foreground shadow-card">
           <p className="flex items-center gap-2 text-sm opacity-80"><PiggyBank className="h-4 w-4" />Total saved</p>
           <p className="mt-1 text-3xl font-bold tabular-nums">{money(totals.saved)}</p>
@@ -60,11 +59,11 @@ function Savings() {
           </div>
           {totals.done > 0 && <p className="mt-3 flex items-center gap-1.5 text-xs font-semibold"><Trophy className="h-3.5 w-3.5" />{totals.done} goal{totals.done === 1 ? "" : "s"} reached</p>}
         </section>
-      </div>
+      </div>}
 
       <div className="mt-4 space-y-3 px-5">
         {goals.length === 0 ? (
-          <EmptyState icon={<Target className="h-7 w-7" />} title="No goals yet" body="Create a goal like an emergency fund or a trip, then add money as you save."
+          <EmptyState icon={<Target className="h-7 w-7" />} title="Something worth saving for" body="An emergency fund, a trip, or your next big step."
             action={<Button className="rounded-2xl" onClick={() => setEditing("new")}><Plus className="h-4 w-4" />Create a goal</Button>} />
         ) : goals.map((g) => {
           const pct = g.target ? (g.saved / g.target) * 100 : 0;
