@@ -1,5 +1,18 @@
-import { endOfDay, endOfWeek, startOfDay, startOfMonth, startOfWeek, isWithinInterval } from 'date-fns';
+import { endOfDay, endOfWeek, startOfDay, startOfMonth, startOfWeek, isWithinInterval, format, isValid } from 'date-fns';
 import { convert, type Expense } from './data';
+
+// Presentation totals use complete local calendar dates, independent of list filters.
+export function dailySpendingTotals(expenses: Expense[], currency: string) {
+  const totals = new Map<string, number>();
+  for (const expense of expenses) {
+    if (expense.type !== 'expense') continue;
+    const date = new Date(expense.date);
+    if (!isValid(date)) continue;
+    const day = format(date, 'yyyy-MM-dd');
+    totals.set(day, (totals.get(day) ?? 0) + convert(expense.amount, expense.currency, currency));
+  }
+  return totals;
+}
 
 export function spendingSummary(expenses: Expense[], currency: string, monthlyBudget: number, now = new Date()) {
   const today = { start: startOfDay(now), end: endOfDay(now) };
