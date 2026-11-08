@@ -31,11 +31,11 @@ export function useMoney() {
 export function PageHeader({ title, subtitle, right }: { title: string; subtitle?: string; right?: ReactNode }) {
   return (
     <header className="flex items-end justify-between gap-3 px-5 pb-4 pt-6">
-      <div>
+      <div className="min-w-0 flex-1">
         {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
-        <h1 className="text-2xl font-bold">{title}</h1>
+        <h1 className="break-words text-2xl font-bold">{title}</h1>
       </div>
-      {right}
+      {right && <div className="shrink-0">{right}</div>}
     </header>
   );
 }
