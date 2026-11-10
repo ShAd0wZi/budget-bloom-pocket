@@ -1,15 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useRef, useEffect } from "react";
-import { format } from "date-fns";
+import { format, isValid, subMonths } from "date-fns";
 import {
-  Bell, CloudUpload, Download, FileSpreadsheet, Fingerprint, KeyRound,
-  Lock, Moon, Palette, ShieldCheck, Sun, SunMoon, Target, Trash2, Upload, User, CheckCircle2, Sparkles, TrendingUp,
+  Bell, CloudUpload, Copy, Download, FileSpreadsheet, Fingerprint,
+  Lock, Moon, Palette, ShieldCheck, Sun, SunMoon, Target, Trash2, Upload, User, Sparkles, TrendingUp,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useFinance, haptic, type Theme } from "@/lib/finance/store";
 import { registerBiometric } from "@/lib/finance/biometrics";
-import { CATEGORIES, CURRENCIES, sortByDateDesc, fmt } from "@/lib/finance/data";
+import { CATEGORIES, CURRENCIES, sortByDateDesc, fmt, sanitizeDecimal } from "@/lib/finance/data";
 import { calculateSmartBudget } from "@/lib/finance/smartBudget";
+import { useToday } from "@/lib/finance/use-today";
 import { PageHeader } from "@/components/finance/ui";
 import { ProfileSwitcher } from "@/components/finance/ProfileSwitcher";
 import { ConnectSheetModal } from "@/components/finance/ConnectSheetModal";
@@ -63,17 +64,30 @@ function Row({ label, hint, control }: { label: string; hint?: string; control: 
 
 function Settings() {
   const f = useFinance();
+  const today = useToday();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pinDraft, setPinDraft] = useState("");
   const [connectModalOpen, setConnectModalOpen] = useState(false);
   const [monthlyBudgetDraft, setMonthlyBudgetDraft] = useState(String(f.monthlyBudget || ""));
+  const [lowBalanceDraft, setLowBalanceDraft] = useState(String(f.lowBalance || ""));
+
   useEffect(() => {
     setMonthlyBudgetDraft(String(f.monthlyBudget || ""));
   }, [f.monthlyBudget]);
+
+  useEffect(() => {
+    setLowBalanceDraft(String(f.lowBalance || ""));
+  }, [f.lowBalance]);
+
   const smartBudget = calculateSmartBudget(f.expenses, f.subscriptions, f.currency, f.budgetSpendingRatio ?? 0.75);
-  const [lowBalanceDraft, setLowBalanceDraft] = useState(String(f.lowBalance || ""));
-  const monthKey = format(new Date(), "yyyy-MM");
+  const currentMonthDate = today;
+  const monthKey = format(currentMonthDate, "yyyy-MM");
+  const prevMonthDate = subMonths(currentMonthDate, 1);
+  const prevMonthKey = format(prevMonthDate, "yyyy-MM");
   const budgets = f.budgets[monthKey] ?? {};
+  const prevBudgets = f.budgets[prevMonthKey] ?? {};
+  const allocatedTotal = CATEGORIES.filter((c) => c.id !== "salary").reduce((sum, c) => sum + (budgets[c.id] ?? 0), 0);
+  const hasPrevBudgets = Object.values(prevBudgets).some((v) => v > 0);
 
   const handleRestoreFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -103,11 +117,30 @@ function Settings() {
     f.saveBudget(cat, monthKey, amount);
   };
 
+  const copyPrevMonthBudgets = () => {
+    let count = 0;
+    for (const c of CATEGORIES) {
+      if (c.id === "salary") continue;
+      const prevLimit = prevBudgets[c.id] ?? 0;
+      if (prevLimit > 0) {
+        f.saveBudget(c.id, monthKey, prevLimit);
+        count++;
+      }
+    }
+    if (count > 0) {
+      haptic(8);
+      toast.success(`Copied ${count} limit${count === 1 ? "" : "s"} from ${format(prevMonthDate, "MMMM")}`);
+    }
+  };
+
   const themes: { id: Theme; label: string; icon: typeof Sun }[] = [
     { id: "light", label: "Light", icon: Sun },
     { id: "dark", label: "Dark", icon: Moon },
     { id: "system", label: "Auto", icon: SunMoon },
   ];
+
+  const lastSyncDate = f.lastSync ? new Date(f.lastSync) : null;
+  const lastSyncLabel = lastSyncDate && isValid(lastSyncDate) ? `Last: ${format(lastSyncDate, "MMM d, yyyy · h:mm a")}` : "Never synced";
 
   return (
     <div className="animate-rise">
@@ -238,7 +271,7 @@ function Settings() {
         </Section>
 
         <Section icon={<Bell className="h-5 w-5 text-primary" />} title="Notifications">
-          <Row label="Budget alerts" hint="Warn when a category passes its limit" control={<Switch checked={f.budgetAlerts} onCheckedChange={(v) => f.set({ budgetAlerts: v })} aria-label="Budget alerts" />} />
+          <Row label="Budget alerts" hint="Warn when category or monthly limits hit 80% or exceed 100%" control={<Switch checked={f.budgetAlerts} onCheckedChange={(v) => f.set({ budgetAlerts: v })} aria-label="Budget alerts" />} />
           <Row
             label="Low balance warning"
             hint={`Warn when cash or account drops below this (${f.currency}, 0 = off)`}
@@ -249,8 +282,7 @@ function Settings() {
                 value={lowBalanceDraft}
                 placeholder="0"
                 onChange={(e) => {
-                  const val = e.target.value.replace(/[^\d.]/g, "");
-                  setLowBalanceDraft(val);
+                  setLowBalanceDraft(sanitizeDecimal(e.target.value));
                 }}
                 onBlur={() => {
                   const num = Math.max(0, parseFloat(lowBalanceDraft) || 0);
@@ -384,7 +416,7 @@ function Settings() {
               placeholder="0.00"
               disabled={f.autoBudget}
               onChange={(e) => {
-                const clean = e.target.value.replace(/[^\d.]/g, "");
+                const clean = sanitizeDecimal(e.target.value);
                 setMonthlyBudgetDraft(clean);
                 const val = parseFloat(clean);
                 if (Number.isFinite(val) && val >= 0) {
@@ -404,7 +436,17 @@ function Settings() {
             )}
           </div>
           <div>
-            <p className="mb-2 text-sm font-semibold">Category limits · {format(new Date(), "MMMM")}</p>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-semibold">Category limits · {format(currentMonthDate, "MMMM")}</p>
+              <span className={cn("text-xs font-semibold tabular-nums", f.monthlyBudget > 0 && allocatedTotal > f.monthlyBudget ? "text-warning" : "text-muted-foreground")}>
+                Allocated: {fmt(allocatedTotal, f.currency)}{f.monthlyBudget > 0 ? ` / ${fmt(f.monthlyBudget, f.currency)}` : ""}
+              </span>
+            </div>
+            {allocatedTotal === 0 && hasPrevBudgets && (
+              <Button variant="outline" size="sm" className="mb-3 w-full gap-1.5 rounded-xl text-xs" onClick={copyPrevMonthBudgets}>
+                <Copy className="h-3.5 w-3.5" /> Copy limits from {format(prevMonthDate, "MMMM")}
+              </Button>
+            )}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {CATEGORIES.filter((c) => c.id !== "salary").map((c) => (
                 <label key={c.id} className="flex items-center gap-2 rounded-2xl border bg-muted/40 px-3 py-2">
@@ -414,7 +456,7 @@ function Settings() {
                     aria-label={`${c.label} budget`}
                     value={budgets[c.id] ? String(budgets[c.id]) : ""}
                     placeholder="0"
-                    onChange={(e) => setBudget(c.id, e.target.value.replace(/[^\d.]/g, ""))}
+                    onChange={(e) => setBudget(c.id, sanitizeDecimal(e.target.value))}
                     className="w-16 rounded-lg border bg-card px-2 py-1 text-right text-xs font-bold outline-none focus:ring-2 focus:ring-ring"
                   />
                 </label>
@@ -476,11 +518,11 @@ function Settings() {
 
           <Row
             label="Cloud sync"
-            hint={f.lastSync ? `Last: ${format(new Date(f.lastSync), "MMM d, yyyy · h:mm a")}` : "Never synced"}
+            hint={lastSyncLabel}
             control={
-              <Button variant="outline" size="sm" disabled={f.syncing} onClick={() => void f.sync()}>
+              <Button variant="outline" size="sm" disabled={f.syncing || (!f.online && Boolean(f.backendUrl))} onClick={() => void f.sync()}>
                 <CloudUpload className={cn("mr-1.5 h-4 w-4", f.syncing && "animate-bounce")} />
-                {f.syncing ? "Syncing…" : "Sync now"}
+                {f.syncing ? "Syncing…" : !f.online && f.backendUrl ? "Offline" : "Sync now"}
               </Button>
             }
           />
@@ -515,7 +557,7 @@ function Settings() {
             />
           </div>
 
-          <Button variant="outline" className="w-full" onClick={() => { exportCSV(sortByDateDesc(f.expenses)); toast.success("CSV exported"); }}>
+          <Button variant="outline" className="w-full" disabled={f.expenses.length === 0} onClick={() => { exportCSV(sortByDateDesc(f.expenses)); toast.success("CSV exported"); }}>
             <Download className="h-4 w-4" /> Export all data as CSV
           </Button>
 

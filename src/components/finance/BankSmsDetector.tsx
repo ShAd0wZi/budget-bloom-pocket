@@ -8,13 +8,45 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
+const DISMISSED_KEY = "ledgerly-dismissed-sms-v1";
+
+function loadDismissed(): Set<string> {
+  try {
+    if (typeof sessionStorage === "undefined") return new Set();
+    const raw = sessionStorage.getItem(DISMISSED_KEY);
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? new Set(arr.filter((x): x is string => typeof x === "string")) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function persistDismissed(next: Set<string>) {
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.setItem(DISMISSED_KEY, JSON.stringify([...next].slice(-30)));
+    }
+  } catch {
+    /* ignore storage quota */
+  }
+}
+
 export function BankSmsDetector() {
   const f = useFinance();
   const { money } = useMoney();
   const [detected, setDetected] = useState<ParsedBankSMS | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [manualText, setManualText] = useState("");
-  const [dismissedHashes, setDismissedHashes] = useState<Set<string>>(() => new Set());
+  const [dismissedHashes, setDismissedHashes] = useState<Set<string>>(loadDismissed);
+
+  const markDismissed = useCallback((raw: string) => {
+    setDismissedHashes((prev) => {
+      const next = new Set(prev).add(raw);
+      persistDismissed(next);
+      return next;
+    });
+  }, []);
 
   const checkText = useCallback((text: string) => {
     if (!text || text.trim().length < 15) return;
@@ -23,9 +55,17 @@ export function BankSmsDetector() {
 
     const parsed = parseBankSMS(clean);
     if (parsed) {
-      setDetected(parsed);
+      const parsedTime = new Date(parsed.date).getTime();
+      const alreadyLogged = f.expenses.some((e) => {
+        if (e.amount !== parsed.amount || e.type !== parsed.type || e.title !== parsed.title) return false;
+        const t = new Date(e.date).getTime();
+        return !isNaN(t) && !isNaN(parsedTime) && Math.abs(t - parsedTime) < 60_000;
+      });
+      if (!alreadyLogged) {
+        setDetected(parsed);
+      }
     }
-  }, [dismissedHashes]);
+  }, [dismissedHashes, f.expenses]);
 
   // Check clipboard on mount and when app regains focus
   useEffect(() => {
@@ -59,7 +99,7 @@ export function BankSmsDetector() {
   const handleDismiss = () => {
     haptic(5);
     if (detected) {
-      setDismissedHashes((prev) => new Set(prev).add(detected.rawText));
+      markDismissed(detected.rawText);
     }
     setDetected(null);
   };
@@ -80,7 +120,7 @@ export function BankSmsDetector() {
     };
 
     f.saveExpense(expensePayload);
-    setDismissedHashes((prev) => new Set(prev).add(detected.rawText));
+    markDismissed(detected.rawText);
     setDetected(null);
 
     const typeLabel =
@@ -190,13 +230,18 @@ export function BankSmsDetector() {
 
   return (
     <>
-      <button
-        onClick={handleManualTrigger}
-        className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-border py-2.5 text-xs font-semibold text-muted-foreground transition hover:border-primary/40 hover:bg-muted/50 hover:text-foreground active:scale-98"
-      >
-        <MessageSquare className="h-3.5 w-3.5 text-primary" />
-        Paste bank SMS or ATM slip to auto-log
-      </button>
+      <details className="border-t pt-3">
+        <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">Import a bank message</summary>
+        <div className="mt-3">
+          <button
+            onClick={handleManualTrigger}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-border py-2.5 text-xs font-semibold text-muted-foreground transition hover:border-primary/40 hover:bg-muted/50 hover:text-foreground active:scale-98"
+          >
+            <MessageSquare className="h-3.5 w-3.5 text-primary" />
+            Paste bank SMS or ATM slip to auto-log
+          </button>
+        </div>
+      </details>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-[92vw] rounded-3xl sm:max-w-md">

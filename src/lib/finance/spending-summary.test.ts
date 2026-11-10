@@ -19,14 +19,19 @@ describe('Expenses spending summaries', () => {
     expect(result.todaySpent).toBe(100);
     expect(result.weekSpent).toBe(300);
   });
-  it('matches Home daily allowance and never offers a negative allowance', () => {
+  it('matches Home daily allowance and updates automatically on the next day when $0 is spent', () => {
+    const day1 = new Date(2026, 10, 1); // Nov 1: 30 days left
+    const day2 = new Date(2026, 10, 2); // Nov 2: 29 days left
+    expect(spendingSummary([], 'USD', 3000, day1)).toMatchObject({ daysLeft: 30, safeToday: 100 });
+    expect(spendingSummary([], 'USD', 3000, day2)).toMatchObject({ daysLeft: 29, safeToday: 103 });
+
     const now = new Date(2026, 10, 7);
     expect(spendingSummary([tx(5304, '2026-11-07')], 'LKR', 7450, now).safeToday).toBe(89);
     expect(spendingSummary([tx(8000, '2026-11-07')], 'LKR', 7450, now)).toMatchObject({ safeToday: 0, budgetReached: true });
   });
-  it('converts totals to the profile currency and shows zero with no expenses', () => {
+  it('ignores invalid dates cleanly and converts totals to the profile currency', () => {
     const now = new Date(2026, 10, 7);
-    expect(spendingSummary([tx(92, '2026-11-07', 'expense', 'EUR')], 'USD', 0, now).todaySpent).toBeCloseTo(100);
+    expect(spendingSummary([tx(92, '2026-11-07', 'expense', 'EUR'), tx(500, 'not-a-date')], 'USD', 0, now).todaySpent).toBeCloseTo(100);
     expect(spendingSummary([], 'LKR', 0, now)).toMatchObject({ todaySpent: 0, weekSpent: 0, safeToday: 0 });
   });
 });

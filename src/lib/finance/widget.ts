@@ -1,4 +1,4 @@
-import { registerPlugin, Capacitor } from '@capacitor/core';
+import { registerPlugin, Capacitor } from "@capacitor/core";
 
 export interface WidgetData {
   spent: string;
@@ -13,6 +13,8 @@ export interface WidgetData {
   budgetAmounts: string;
   budgetLabel: string;
   safeToSpend: string;
+  safeToSpendByDay?: Record<string, string> | undefined;
+  safeToSpendMonth?: string | undefined;
   lowBalanceText: string;
   cashNegative: boolean;
   accountNegative: boolean;
@@ -25,7 +27,7 @@ interface WidgetBridgePluginType {
   clearLaunchIntent(): Promise<void>;
 }
 
-export const WidgetBridge = registerPlugin<WidgetBridgePluginType>('WidgetBridge');
+export const WidgetBridge = registerPlugin<WidgetBridgePluginType>("WidgetBridge");
 
 /**
  * Pushes updated financial totals to Android SharedPreferences & refreshes the Home Screen Widget.
@@ -35,7 +37,7 @@ export async function syncNativeWidget(data: WidgetData) {
   try {
     await WidgetBridge.updateWidget(data);
   } catch (e) {
-    console.warn('Widget sync error:', e);
+    console.warn("Widget sync error:", e);
   }
 }
 
@@ -51,7 +53,7 @@ export async function checkLaunchIntent(): Promise<string | null> {
       return res.action;
     }
   } catch (e) {
-    console.warn('Launch intent check error:', e);
+    console.warn("Launch intent check error:", e);
   }
   return null;
 }

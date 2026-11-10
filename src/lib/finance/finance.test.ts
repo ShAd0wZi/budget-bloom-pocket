@@ -7,8 +7,8 @@ import {
   convert,
   getCategory,
   advanceDue,
+  sanitizeDecimal,
 } from "./data";
-
 
 describe("finance rules", () => {
   it("parses '45 coffee with team'", () => {
@@ -26,6 +26,27 @@ describe("finance rules", () => {
     expect(r.title).toBe("Lunch");
     expect(r.type).toBe("expense");
   });
+  it("parses comma-thousands amounts, multi-char symbols, and preserves words starting with Fr", () => {
+    const k = parseSmartInput("1,500 dinner");
+    expect(k.amount).toBe(1500);
+    expect(k.title).toBe("Dinner");
+    expect(k.category).toBe("food");
+
+    const dec = parseSmartInput("1,250.50 groceries");
+    expect(dec.amount).toBe(1250.5);
+    expect(dec.category).toBe("groceries");
+
+    const sg = parseSmartInput("S$20 lunch");
+    expect(sg.amount).toBe(20);
+    expect(sg.currency).toBe("SGD");
+    expect(sg.title).toBe("Lunch");
+
+    const freelance = parseSmartInput("3000 Freelance");
+    expect(freelance.amount).toBe(3000);
+    expect(freelance.currency).toBeUndefined();
+    expect(freelance.type).toBe("income");
+    expect(freelance.title).toBe("Freelance");
+  });
   it("parses income and transfer types correctly", () => {
     const inc = parseSmartInput("Salary 3500");
     expect(inc.amount).toBe(3500);
@@ -35,6 +56,10 @@ describe("finance rules", () => {
     const tr = parseSmartInput("Transfer 100 to cash");
     expect(tr.amount).toBe(100);
     expect(tr.type).toBe("transfer");
+  });
+  it("sanitizes decimal strings to at most one dot", () => {
+    expect(sanitizeDecimal("12.3.4")).toBe("12.34");
+    expect(sanitizeDecimal("$12a.50.")).toBe("12.50");
   });
   it("locks out after 5 failed attempts for 30s", () => {
     expect(lockoutMs(4)).toBe(0);
@@ -82,7 +107,7 @@ Hotline:94112462462`;
     expect(res?.title).toContain("KOTTAWA BRANCH");
   });
 
-  it("parses HNB credit / income SMS correctly", () => {
+  it("parses HNB credit / income SMS correctly including Reason with letter B", () => {
     const text = "LKR 34,975.00 credited to Ac No:01802XXXXX39 on 09/10/26 15:04:01 Reason:IW SLIPS/-MAS CAPITAL  PV-MAS CAPITAL  PVT  LI Bal:LKR 78,132.41 Protect from scams *DO NOT SHARE ACCOUNT DETAILS /OTP* Hotline 0112462462";
     const res = parseBankSMS(text);
     expect(res).not.toBeNull();
@@ -92,13 +117,21 @@ Hotline:94112462462`;
     expect(res?.paymentMethod).toBe("Bank transfer");
     expect(res?.category).toBe("salary");
     expect(res?.title).toContain("MAS CAPITAL");
+
+    const bakeryText = "LKR 5,000.00 credited to Ac No:01802XXXXX39 on 09/10/26 15:04:01 Reason: Bakery Payout Bal:LKR 15,000.00";
+    const bakeryRes = parseBankSMS(bakeryText);
+    expect(bakeryRes?.title).toBe("Bakery Payout");
   });
 
-  it("advances due dates correctly for frequencies", () => {
+  it("advances due dates cleanly across end-of-month and leap years", () => {
     const next = advanceDue("2026-05-01T00:00:00.000Z", "monthly");
     expect(next.slice(0, 10)).toBe("2026-06-01");
+    const jan31 = advanceDue("2026-01-31T12:00:00.000Z", "monthly");
+    expect(jan31.slice(0, 10)).toBe("2026-02-28");
     const yearly = advanceDue("2026-05-01T00:00:00.000Z", "yearly");
     expect(yearly.slice(0, 10)).toBe("2027-05-01");
+    const leapYearly = advanceDue("2024-02-29T12:00:00.000Z", "yearly");
+    expect(leapYearly.slice(0, 10)).toBe("2025-02-28");
   });
 
   it("returns null for non-bank messages", () => {

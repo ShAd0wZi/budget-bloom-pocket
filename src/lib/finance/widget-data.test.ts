@@ -15,7 +15,7 @@ describe('home-screen widget totals match the app cards', () => {
     expect(snapshot.total).toBe(fmt(4012, 'LKR'));
     expect(snapshot.lowBalanceText).toBe(`Low cash — below ${fmt(1500, 'LKR')}`);
   });
-  it('shows monthly income, net, budget progress and the same daily allowance as Home', () => {
+  it('shows monthly income, net, budget progress and pre-formats daily allowances across remaining days of month', () => {
     const snapshot = createWidgetData([
       transaction('income', 9316, 'Card'), transaction('expense', 5304, 'Card'), transaction('expense', 900, 'Cash', '2026-10-07T12:00:00'),
     ], 'LKR', 7450, 0, true, 0.8, now);
@@ -24,6 +24,10 @@ describe('home-screen widget totals match the app cards', () => {
     expect(snapshot.net).toBe(fmt(4012, 'LKR'));
     expect(snapshot.budgetProgress).toBe(71);
     expect(snapshot.safeToSpend).toBe(`${fmt(89, 'LKR')} / day`);
+    expect(snapshot.safeToSpendMonth).toBe('2026-11');
+    expect(snapshot.safeToSpendByDay?.['2026-11-07']).toBe(`${fmt(89, 'LKR')} / day`);
+    expect(snapshot.safeToSpendByDay?.['2026-11-08']).toBe(`${fmt(93, 'LKR')} / day`);
+    expect(snapshot.safeToSpendByDay?.['2026-11-30']).toBe(`${fmt(2146, 'LKR')} / day`);
   });
   it('handles an empty snapshot and clamps over-budget progress', () => {
     const empty = createWidgetData([], 'LKR', 0, 0, false, 0.8, now);

@@ -54,6 +54,7 @@ export function LockScreen() {
       autoPrompted.current = true;
       biometric();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [f.biometric, mode, lockedFor]);
 
   const fail = (msg: string) => { setError(msg); setShake(true); haptic([40, 60, 40]); setTimeout(() => { setShake(false); setPin(""); }, 420); };
@@ -67,12 +68,15 @@ export function LockScreen() {
       if (mode === "new-pin") { setNewPin(next); setPin(""); setMode("confirm-pin"); return; }
       if (mode === "confirm-pin") {
         if (next !== newPin) { fail("PINs didn't match. Try again."); setMode("new-pin"); return; }
-        f.set({ pin: next, failedAttempts: 0, lockedUntil: 0 }); f.unlock(); toast.success("PIN reset — welcome back"); return;
+        f.syncProfile({ pin: next }); f.set({ failedAttempts: 0, lockedUntil: 0 }); f.unlock(); toast.success("PIN reset — welcome back"); return;
       }
       const r = f.tryPin(next);
       if (r === "ok") { haptic([10, 30, 10]); return; }
       if (r === "locked") fail("Too many attempts. Temporarily locked.");
-      else fail(`Incorrect PIN · ${5 - (f.failedAttempts + 1) % 5} attempts left`);
+      else {
+        const left = 5 - ((f.failedAttempts + 1) % 5);
+        fail(`Incorrect PIN · ${left} attempt${left === 1 ? "" : "s"} left`);
+      }
     }, 120);
   };
 
@@ -96,6 +100,7 @@ export function LockScreen() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showPad, lockedFor, pin, mode, newPin]);
 
   if (!hasPin && mode === "unlock") {

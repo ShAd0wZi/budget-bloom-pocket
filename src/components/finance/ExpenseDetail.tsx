@@ -1,14 +1,15 @@
-import { useState } from 'react';
-import { format } from 'date-fns';
-import { ArrowLeftRight, Pencil, Send, Trash2, Users } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { format, isValid } from 'date-fns';
+import { ArrowLeftRight, Check, Pencil, Send, Trash2, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { useFinance, haptic } from '@/lib/finance/store';
-import { getCategory } from '@/lib/finance/data';
+import { getCategory, sanitizeDecimal } from '@/lib/finance/data';
 import { CategoryIcon, useMoney } from './ui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
+import { cn } from '@/lib/utils';
 
 export function ExpenseDetail() {
   const f = useFinance();
@@ -17,12 +18,20 @@ export function ExpenseDetail() {
   const [splitPerson, setSplitPerson] = useState('');
   const [splitAmount, setSplitAmount] = useState('');
 
+  useEffect(() => {
+    setShowSplit(false);
+    setSplitPerson('');
+    setSplitAmount('');
+  }, [f.detailId]);
+
   const expense = f.expenses.find(e => e.id === f.detailId);
   if (!expense) return null;
 
   const splits = f.splits.filter(s => s.expenseId === expense.id);
   const isTransfer = expense.type === 'transfer';
   const isIncome = expense.type === 'income';
+  const parsedDate = new Date(expense.date);
+  const formattedDate = isValid(parsedDate) ? format(parsedDate, 'MMM d, yyyy · h:mm a') : expense.date;
 
   const handleSaveSplit = () => {
     const num = parseFloat(splitAmount);
@@ -43,13 +52,13 @@ export function ExpenseDetail() {
 
   const detailsList: [string, string][] = isTransfer
     ? [
-        ['Date', format(new Date(expense.date), 'MMM d, yyyy · h:mm a')],
+        ['Date', formattedDate],
         ['Type', 'Internal Transfer'],
         ['Direction', expense.paymentMethod === 'Cash' ? 'Withdrawal to Cash (from Account)' : 'Deposit to Account (from Cash)'],
         ['Currency', expense.currency],
       ]
     : [
-        ['Date', format(new Date(expense.date), 'MMM d, yyyy · h:mm a')],
+        ['Date', formattedDate],
         ['Category', getCategory(expense.category).label],
         ['Payment method', expense.paymentMethod],
         ['Currency', expense.currency],
@@ -109,9 +118,23 @@ export function ExpenseDetail() {
             <h3 className="mb-2 text-sm font-semibold">Shared with</h3>
             {splits.map(s => (
               <div key={s.id} className="flex items-center justify-between gap-3 py-1.5 text-sm">
-                <span className="truncate">{s.person} · {s.settled ? 'Settled' : 'Open'}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic(6);
+                    f.toggleSplit(s.id);
+                    toast.success(s.settled ? 'Marked as open' : `${s.person} settled up`);
+                  }}
+                  aria-label={s.settled ? `Reopen split with ${s.person}` : `Mark ${s.person} as settled`}
+                  className="flex min-w-0 items-center gap-1.5 truncate text-left hover:text-primary"
+                >
+                  <span className={cn('inline-grid h-5 w-5 shrink-0 place-items-center rounded-full border', s.settled ? 'border-success bg-success/15 text-success' : 'border-border text-muted-foreground')}>
+                    {s.settled && <Check className="h-3 w-3" />}
+                  </span>
+                  <span className="truncate">{s.person} · {s.settled ? 'Settled' : 'Open'}</span>
+                </button>
                 <div className="flex items-center gap-2">
-                  <span className="font-semibold">{money(s.amount)}</span>
+                  <span className={cn('font-semibold', s.settled && 'text-muted-foreground line-through')}>{money(s.amount)}</span>
                   {!s.settled && (
                     <button
                       onClick={() => {
@@ -125,6 +148,7 @@ export function ExpenseDetail() {
                         toast.success(`Reminder ready for ${s.person}`);
                       }}
                       title={`Send reminder to ${s.person}`}
+                      aria-label={`Send reminder to ${s.person}`}
                       className="rounded-lg p-1 text-muted-foreground hover:text-primary transition"
                     >
                       <Send className="h-3.5 w-3.5" />
@@ -138,7 +162,24 @@ export function ExpenseDetail() {
 
         {showSplit && (
           <div className="space-y-3 rounded-2xl border bg-muted/40 p-3 text-sm">
-            <p className="text-xs font-semibold uppercase text-muted-foreground">Split this expense</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase text-muted-foreground">Split this expense</p>
+              <div className="flex gap-1">
+                {[2, 3, 4].map(div => (
+                  <button
+                    key={div}
+                    type="button"
+                    onClick={() => {
+                      haptic(4);
+                      setSplitAmount(String(Math.round((expense.amount / div) * 100) / 100));
+                    }}
+                    className="rounded-lg border bg-card px-2 py-0.5 text-[11px] font-semibold text-muted-foreground hover:border-primary hover:text-primary"
+                  >
+                    1/{div}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="space-y-2">
               <Input
                 placeholder="Friend's name (e.g. Alex)"
@@ -149,7 +190,7 @@ export function ExpenseDetail() {
                 inputMode="decimal"
                 placeholder="Amount (e.g. half)"
                 value={splitAmount}
-                onChange={e => setSplitAmount(e.target.value.replace(/[^\d.]/g, ''))}
+                onChange={e => setSplitAmount(sanitizeDecimal(e.target.value))}
               />
             </div>
             <div className="flex gap-2">

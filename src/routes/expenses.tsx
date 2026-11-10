@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { format, isToday, isYesterday } from "date-fns";
+import { useEffect, useMemo, useState } from "react";
+import { format, isSameDay, isValid, subDays } from "date-fns";
 import { ArrowLeftRight, Download, ReceiptText, Search, SlidersHorizontal, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,8 +10,11 @@ import { CATEGORIES, sortByDateDesc, toCSV, type Expense, type TxType } from "@/
 import { Card, CategoryIcon, EmptyState, PageHeader, useMoney } from "@/components/finance/ui";
 import { cn } from "@/lib/utils";
 import { dailySpendingTotals, spendingSummary } from "@/lib/finance/spending-summary";
+import { useToday } from "@/lib/finance/use-today";
 
 export const Route = createFileRoute("/expenses")({
+  validateSearch: (search: Record<string, unknown>): { cat?: string } =>
+    typeof search["cat"] === "string" && search["cat"].trim() ? { cat: search["cat"].trim() } : {},
   head: () => ({
     meta: [
       { title: "Ledgerly — Expenses" },
@@ -25,10 +28,10 @@ export const Route = createFileRoute("/expenses")({
   component: Expenses,
 });
 
-function dayLabel(iso: string) {
-  const d = new Date(iso);
-  if (isToday(d)) return "Today";
-  if (isYesterday(d)) return "Yesterday";
+function dayLabel(d: Date, today: Date) {
+  if (!isValid(d)) return "Unknown date";
+  if (isSameDay(d, today)) return "Today";
+  if (isSameDay(d, subDays(today, 1))) return "Yesterday";
   return format(d, "EEEE, MMM d");
 }
 
@@ -44,36 +47,79 @@ export function exportCSV(rows: Expense[]) {
 
 function Expenses() {
   const f = useFinance();
-  const { money } = useMoney();
+  const { toBase, money } = useMoney();
+  const today = useToday();
+  const todayKey = format(today, "yyyy-MM-dd");
+  const routeSearch = Route.useSearch();
   const [q, setQ] = useState("");
-  const [cat, setCat] = useState<string>("all");
+  const [cat, setCat] = useState<string>(() => routeSearch.cat ?? "all");
   const [type, setType] = useState<"all" | TxType>("all");
+  const [monthFilter, setMonthFilter] = useState<string>("all");
   const [filtersOpen, setFiltersOpen] = useState(false);
+
+  useEffect(() => {
+    if (routeSearch.cat && CATEGORIES.some((c) => c.id === routeSearch.cat)) {
+      setCat(routeSearch.cat);
+    }
+  }, [routeSearch.cat]);
+
+  const availableMonths = useMemo(() => {
+    const keys = new Set<string>();
+    for (const e of f.expenses) {
+      const d = new Date(e.date);
+      if (isValid(d)) keys.add(format(d, "yyyy-MM"));
+    }
+    return [...keys].sort().reverse();
+  }, [f.expenses]);
+
   const dailyTotals = useMemo(() => dailySpendingTotals(f.expenses, f.currency), [f.expenses, f.currency]);
-  const activeFilters = Number(cat !== "all") + Number(type !== "all");
-  const spending = spendingSummary(f.expenses, f.currency, f.monthlyBudget);
+  const activeFilters = Number(cat !== "all") + Number(type !== "all") + Number(monthFilter !== "all");
+  const spending = spendingSummary(f.expenses, f.currency, f.monthlyBudget, today);
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return sortByDateDesc(f.expenses).filter((e) => {
       if (cat !== "all" && e.category !== cat) return false;
       if (type !== "all" && e.type !== type) return false;
+      if (monthFilter !== "all") {
+        const d = new Date(e.date);
+        if (!isValid(d) || format(d, "yyyy-MM") !== monthFilter) return false;
+      }
       if (needle && !`${e.title} ${e.note}`.toLowerCase().includes(needle)) return false;
       return true;
     });
-  }, [f.expenses, q, cat, type]);
+  }, [f.expenses, q, cat, type, monthFilter]);
+
+  const filteredSummary = useMemo(() => {
+    let total = 0;
+    for (const e of list) {
+      if (type === "all" && e.type !== "expense") continue;
+      total += toBase(e.amount, e.currency);
+    }
+    return total;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list, type, f.currency]);
 
   const groups = useMemo(() => {
     const out: { key: string; label: string; items: typeof list }[] = [];
     for (const e of list) {
-      const key = format(new Date(e.date), "yyyy-MM-dd");
-      const label = dayLabel(e.date);
+      const d = new Date(e.date);
+      const key = isValid(d) ? format(d, "yyyy-MM-dd") : "unknown";
+      const label = dayLabel(d, today);
       const last = out[out.length - 1];
       if (last && last.key === key) last.items.push(e);
       else out.push({ key, label, items: [e] });
     }
     return out;
-  }, [list]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list, todayKey]);
+
+  const clearAllFilters = () => {
+    setQ("");
+    setCat("all");
+    setType("all");
+    setMonthFilter("all");
+  };
 
   return (
     <div className="animate-rise">
@@ -82,9 +128,10 @@ function Expenses() {
         subtitle={`${list.length} entr${list.length === 1 ? "y" : "ies"}`}
         right={
           <Button variant="outline" size="icon"
+            disabled={list.length === 0}
             onClick={() => { haptic(5); exportCSV(list); toast.success(`Exported ${list.length} entries`); }}
             aria-label="Export CSV"
-            className="grid h-11 w-11 place-items-center rounded-2xl border bg-card shadow-card transition active:scale-90"
+            className="grid h-11 w-11 place-items-center rounded-2xl border bg-card shadow-card transition active:scale-90 disabled:opacity-40"
           >
             <Download className="h-5 w-5" />
           </Button>
@@ -104,8 +151,8 @@ function Expenses() {
         </div>
         {f.monthlyBudget > 0 && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-muted-foreground">Safe to spend today</span>
-            <span className="font-bold tabular-nums text-primary">{spending.budgetReached ? "Budget reached" : money(spending.safeToday)}</span>
+            <span className="text-muted-foreground">Safe to spend today · {spending.daysLeft}d left</span>
+            <span className="font-bold tabular-nums text-primary">{spending.budgetReached ? "Budget reached" : `${money(spending.safeToday)} / day`}</span>
           </div>
         )}
       </section>
@@ -133,13 +180,32 @@ function Expenses() {
               <Button variant="ghost" key={t} aria-pressed={type === t} onClick={() => { setType(t); haptic(5); }} className={cn("h-10 px-1 text-xs capitalize", type === t ? "bg-card shadow-card hover:bg-card" : "text-muted-foreground")}>{t === "all" ? "All" : t === "expense" ? "Expenses" : t === "income" ? "Income" : "Transfers"}</Button>
             ))}
           </div>
-          <Select value={cat} onValueChange={setCat}>
-            <SelectTrigger aria-label="Category filter"><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="all">All categories</SelectItem>{CATEGORIES.map((c) => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}</SelectContent>
-          </Select>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <Select value={cat} onValueChange={setCat}>
+              <SelectTrigger aria-label="Category filter"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="all">All categories</SelectItem>{CATEGORIES.map((c) => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}</SelectContent>
+            </Select>
+            <Select value={monthFilter} onValueChange={setMonthFilter}>
+              <SelectTrigger aria-label="Month filter"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All months</SelectItem>
+                {availableMonths.map((mk) => (
+                  <SelectItem key={mk} value={mk}>{format(new Date(`${mk}-01T12:00:00`), "MMMM yyyy")}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       )}
-      {(activeFilters > 0 || q) && <div className="mt-3 flex items-center justify-between gap-2 px-5 text-xs text-muted-foreground"><span>{list.length} matching entries</span><Button variant="ghost" size="sm" onClick={() => { setQ(""); setCat("all"); setType("all"); }}>Clear filters<X /></Button></div>}
+      {(activeFilters > 0 || q) && (
+        <div className="mt-3 flex items-center justify-between gap-2 px-5 text-xs text-muted-foreground">
+          <span className="truncate">
+            {list.length} matching {list.length === 1 ? "entry" : "entries"}
+            {list.length > 0 && ` · ${money(filteredSummary)}${type === "all" || type === "expense" ? " spent" : ""}`}
+          </span>
+          <Button variant="ghost" size="sm" onClick={clearAllFilters}>Clear filters<X /></Button>
+        </div>
+      )}
 
       {/* grouped list */}
       <div className="mt-4 space-y-5 px-5">
@@ -147,8 +213,8 @@ function Expenses() {
           <EmptyState
             icon={<ReceiptText className="h-8 w-8" />}
             title="Nothing here"
-            body={q || cat !== "all" || type !== "all" ? "No entries match this search." : "Your spending starts here."}
-            action={<Button onClick={() => { if (q || activeFilters) { setQ(""); setCat("all"); setType("all"); } else f.openForm(); }}>{q || activeFilters ? "Clear filters" : "Add expense"}</Button>}
+            body={q || activeFilters > 0 ? "No entries match this search." : "Your spending starts here."}
+            action={<Button onClick={() => { if (q || activeFilters > 0) clearAllFilters(); else f.openForm(); }}>{q || activeFilters > 0 ? "Clear filters" : "Add expense"}</Button>}
           />
         )}
         {groups.map((g) => (

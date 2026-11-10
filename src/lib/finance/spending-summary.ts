@@ -21,11 +21,12 @@ export function spendingSummary(expenses: Expense[], currency: string, monthlyBu
   for (const expense of expenses) {
     if (expense.type !== 'expense') continue;
     const date = new Date(expense.date);
+    if (!isValid(date)) continue;
     const amount = convert(expense.amount, expense.currency, currency);
     if (isWithinInterval(date, today)) todaySpent += amount;
     if (isWithinInterval(date, week)) weekSpent += amount;
     if (date >= startOfMonth(now) && date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear()) monthSpent += amount;
   }
-  const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
-  return { todaySpent, weekSpent, safeToday: Math.round(Math.max(0, monthlyBudget - monthSpent) / daysLeft), budgetReached: monthlyBudget > 0 && monthSpent >= monthlyBudget };
+  const daysLeft = Math.max(1, new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1);
+  return { todaySpent, weekSpent, monthSpent, daysLeft, safeToday: Math.round(Math.max(0, monthlyBudget - monthSpent) / daysLeft), budgetReached: monthlyBudget > 0 && monthSpent >= monthlyBudget };
 }

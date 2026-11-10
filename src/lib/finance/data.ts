@@ -71,6 +71,13 @@ export const uid = () =>
     ? crypto.randomUUID().replace(/-/g, "").slice(0, 8)
     : Math.random().toString(36).slice(2, 10);
 
+export function sanitizeDecimal(raw: string): string {
+  const cleaned = raw.replace(/[^\d.]/g, "");
+  const dot = cleaned.indexOf(".");
+  if (dot === -1) return cleaned;
+  return cleaned.slice(0, dot + 1) + cleaned.slice(dot + 1).replace(/\./g, "");
+}
+
 export const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 
 export function makeSeed() {
@@ -87,10 +94,17 @@ export const sortByDateDesc = <T extends { date: string }>(list: T[]) =>
 
 export function advanceDue(iso: string, f: Frequency) {
   const d = new Date(iso);
-  if (f === "daily") d.setDate(d.getDate() + 1);
-  else if (f === "weekly") d.setDate(d.getDate() + 7);
-  else if (f === "monthly") d.setMonth(d.getMonth() + 1);
-  else d.setFullYear(d.getFullYear() + 1);
+  if (isNaN(d.getTime())) return new Date().toISOString();
+  if (f === "daily") d.setUTCDate(d.getUTCDate() + 1);
+  else if (f === "weekly") d.setUTCDate(d.getUTCDate() + 7);
+  else {
+    const day = d.getUTCDate();
+    d.setUTCDate(1);
+    if (f === "monthly") d.setUTCMonth(d.getUTCMonth() + 1);
+    else d.setUTCFullYear(d.getUTCFullYear() + 1);
+    const daysInTargetMonth = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    d.setUTCDate(Math.min(day, daysInTargetMonth));
+  }
   return d.toISOString();
 }
 
@@ -102,29 +116,50 @@ export function lockoutMs(failedAttempts: number) {
   return 30_000 * 2 ** tier;
 }
 
-const SYMBOL_TO_CURRENCY: Record<string, string> = {
-  $: "USD",
-  "€": "EUR",
-  "£": "GBP",
-  "₹": "INR",
-  "Rs": "LKR",
-  "¥": "JPY",
-  "A$": "AUD",
-  "C$": "CAD",
-  "S$": "SGD",
-  "Fr": "CHF",
-};
+const PREFIX_SYMBOL_TO_CURRENCY: [string, string][] = [
+  ["S$", "SGD"],
+  ["A$", "AUD"],
+  ["C$", "CAD"],
+  ["€", "EUR"],
+  ["£", "GBP"],
+  ["₹", "INR"],
+  ["¥", "JPY"],
+  ["$", "USD"],
+];
+
+const WORD_SYMBOL_PATTERNS: { code: string; pattern: RegExp }[] = [
+  { code: "LKR", pattern: /(?:(?:^|[\s(])Rs\.?(?=\s*\d)|(?<=\d\s*)Rs\.?(?=\s|$))/gi },
+  { code: "CHF", pattern: /(?:(?:^|[\s(])Fr\.?(?=\s*\d)|(?<=\d\s*)Fr\.?(?=\s|$))/g },
+];
 
 /** "45 coffee with team", "$20 lunch", "income 3000 salary" -> parsed tx details */
 export function parseSmartInput(text: string) {
   const t = text.trim();
-  const m = t.match(/(\d+(?:[.,]\d{1,2})?)/);
-  const amount = m ? parseFloat(m[1]!.replace(",", ".")) : undefined;
+  const m = t.match(/(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:[.,]\d{1,2})?)/);
+  const rawNum = m?.[1];
+  const amount = rawNum
+    ? parseFloat(
+        rawNum.includes(",") && rawNum.includes(".")
+          ? rawNum.replace(/,/g, "")
+          : /^\d{1,3}(?:,\d{3})+$/.test(rawNum)
+            ? rawNum.replace(/,/g, "")
+            : rawNum.replace(",", "."),
+      )
+    : undefined;
 
   let cur = CURRENCIES.find((c) => new RegExp(`\\b${c.code}\\b`, "i").test(t))?.code;
   if (!cur) {
-    for (const [sym, code] of Object.entries(SYMBOL_TO_CURRENCY)) {
+    for (const [sym, code] of PREFIX_SYMBOL_TO_CURRENCY) {
       if (t.includes(sym)) {
+        cur = code;
+        break;
+      }
+    }
+  }
+  if (!cur) {
+    for (const { code, pattern } of WORD_SYMBOL_PATTERNS) {
+      pattern.lastIndex = 0;
+      if (pattern.test(t)) {
         cur = code;
         break;
       }
@@ -140,8 +175,11 @@ export function parseSmartInput(text: string) {
   }
 
   let rest = m ? t.replace(m[0], "") : t;
-  for (const sym of Object.keys(SYMBOL_TO_CURRENCY)) {
+  for (const [sym] of PREFIX_SYMBOL_TO_CURRENCY) {
     rest = rest.replaceAll(sym, "");
+  }
+  for (const { pattern } of WORD_SYMBOL_PATTERNS) {
+    rest = rest.replace(pattern, " ");
   }
   if (cur) {
     rest = rest.replace(new RegExp(`\\b${cur}\\b`, "gi"), "");
@@ -185,6 +223,12 @@ export interface ParsedBankSMS {
   rawText: string;
 }
 
+function safeSmsIso(year: string, month: string, day: string, hour: string, min: string) {
+  const y = year.length === 2 ? `20${year}` : year;
+  const d = new Date(`${y}-${month}-${day}T${hour}:${min}:00`);
+  return isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+}
+
 export function parseBankSMS(text: string): ParsedBankSMS | null {
   const t = text.trim();
   if (!t || t.length < 15) return null;
@@ -196,25 +240,25 @@ export function parseBankSMS(text: string): ParsedBankSMS | null {
     const dateMatch = t.match(/Date:\s*(\d{2})[./-](\d{2})[./-](\d{2,4})\s+Time:\s*(\d{2}):(\d{2})/i);
     if (amtMatch) {
       const amount = parseFloat(amtMatch[1]!.replace(/,/g, ""));
-      const currency = amtMatch[2]!.toUpperCase();
-      const loc = locMatch ? locMatch[1]!.trim() : "";
-      const title = loc ? `ATM Withdrawal - ${loc}` : "ATM Cash Withdrawal";
-      let isoDate = new Date().toISOString();
-      if (dateMatch) {
-        const year = dateMatch[3]!.length === 2 ? `20${dateMatch[3]}` : dateMatch[3];
-        isoDate = new Date(`${year}-${dateMatch[2]}-${dateMatch[1]}T${dateMatch[4]}:${dateMatch[5]}:00`).toISOString();
+      if (Number.isFinite(amount) && amount > 0) {
+        const currency = amtMatch[2]!.toUpperCase();
+        const loc = locMatch ? locMatch[1]!.trim() : "";
+        const title = loc ? `ATM Withdrawal - ${loc}` : "ATM Cash Withdrawal";
+        const isoDate = dateMatch
+          ? safeSmsIso(dateMatch[3]!, dateMatch[2]!, dateMatch[1]!, dateMatch[4]!, dateMatch[5]!)
+          : new Date().toISOString();
+        return {
+          type: "transfer",
+          amount,
+          currency,
+          title,
+          note: "HNB ATM Withdrawal",
+          date: isoDate,
+          paymentMethod: "Cash",
+          category: "other",
+          rawText: t,
+        };
       }
-      return {
-        type: "transfer",
-        amount,
-        currency,
-        title,
-        note: "HNB ATM Withdrawal",
-        date: isoDate,
-        paymentMethod: "Cash",
-        category: "other",
-        rawText: t,
-      };
     }
   }
 
@@ -226,55 +270,58 @@ export function parseBankSMS(text: string): ParsedBankSMS | null {
     const timeMatch = t.match(/Time:\s*(\d{2}):(\d{2})/i);
     if (amtMatch) {
       const amount = parseFloat(amtMatch[1]!.replace(/,/g, ""));
-      const currency = amtMatch[2]!.toUpperCase();
-      const loc = locMatch ? locMatch[1]!.trim() : "Purchase";
-      let isoDate = new Date().toISOString();
-      if (dateMatch && timeMatch) {
-        const year = dateMatch[3]!.length === 2 ? `20${dateMatch[3]}` : dateMatch[3];
-        isoDate = new Date(`${year}-${dateMatch[2]}-${dateMatch[1]}T${timeMatch[1]}:${timeMatch[2]}:00`).toISOString();
+      if (Number.isFinite(amount) && amount > 0) {
+        const currency = amtMatch[2]!.toUpperCase();
+        const loc = locMatch ? locMatch[1]!.trim() : "Purchase";
+        const isoDate =
+          dateMatch && timeMatch
+            ? safeSmsIso(dateMatch[3]!, dateMatch[2]!, dateMatch[1]!, timeMatch[1]!, timeMatch[2]!)
+            : new Date().toISOString();
+        const lowerLoc = loc.toLowerCase();
+        const cat =
+          CATEGORIES.find((c) => c.keywords.some((k) => lowerLoc.includes(k)))?.id ??
+          (lowerLoc.includes("bake") || lowerLoc.includes("kandy") ? "food" : "shopping");
+        return {
+          type: "expense",
+          amount,
+          currency,
+          title: loc,
+          note: "HNB Card Purchase",
+          date: isoDate,
+          paymentMethod: "Card",
+          category: cat,
+          rawText: t,
+        };
       }
-      const lowerLoc = loc.toLowerCase();
-      const cat = CATEGORIES.find((c) => c.keywords.some((k) => lowerLoc.includes(k)))?.id ?? (lowerLoc.includes("bake") || lowerLoc.includes("kandy") ? "food" : "shopping");
-      return {
-        type: "expense",
-        amount,
-        currency,
-        title: loc,
-        note: "HNB Card Purchase",
-        date: isoDate,
-        paymentMethod: "Card",
-        category: cat,
-        rawText: t,
-      };
     }
   }
 
   // 3. HNB Credit Alert / Transfer In
   if (/credited to/i.test(t)) {
     const amtMatch = t.match(/([A-Za-z]{3})?\s*([\d,]+(?:\.\d+)?)\s*(?:credited to|credited)/i);
-    const reasonMatch = t.match(/Reason:\s*([^B\n*]+)/i);
+    const reasonMatch = t.match(/Reason:\s*(.+?)(?=\s+Bal:|\n|\*|$)/i);
     const dateMatch = t.match(/on\s+(\d{2})[./-](\d{2})[./-](\d{2,4})\s+(\d{2}):(\d{2})/i);
     if (amtMatch) {
       const amount = parseFloat(amtMatch[2]!.replace(/,/g, ""));
-      const currency = (amtMatch[1] || "LKR").toUpperCase();
-      let reason = reasonMatch ? reasonMatch[1]!.trim() : "Funds Credited";
-      reason = reason.replace(/^(?:IW\s*SLIPS\/?-?)/i, "").replace(/\s+/g, " ").trim();
-      let isoDate = new Date().toISOString();
-      if (dateMatch) {
-        const year = dateMatch[3]!.length === 2 ? `20${dateMatch[3]}` : dateMatch[3];
-        isoDate = new Date(`${year}-${dateMatch[2]}-${dateMatch[1]}T${dateMatch[4]}:${dateMatch[5]}:00`).toISOString();
+      if (Number.isFinite(amount) && amount > 0) {
+        const currency = (amtMatch[1] || "LKR").toUpperCase();
+        let reason = reasonMatch ? reasonMatch[1]!.trim() : "Funds Credited";
+        reason = reason.replace(/^(?:IW\s*SLIPS\/?-?)/i, "").replace(/\s+/g, " ").trim();
+        const isoDate = dateMatch
+          ? safeSmsIso(dateMatch[3]!, dateMatch[2]!, dateMatch[1]!, dateMatch[4]!, dateMatch[5]!)
+          : new Date().toISOString();
+        return {
+          type: "income",
+          amount,
+          currency,
+          title: reason || "Bank Credit",
+          note: "HNB Account Credit",
+          date: isoDate,
+          paymentMethod: "Bank transfer",
+          category: "salary",
+          rawText: t,
+        };
       }
-      return {
-        type: "income",
-        amount,
-        currency,
-        title: reason || "Bank Credit",
-        note: "HNB Account Credit",
-        date: isoDate,
-        paymentMethod: "Bank transfer",
-        category: "salary",
-        rawText: t,
-      };
     }
   }
 
@@ -286,7 +333,7 @@ export function parseBankSMS(text: string): ParsedBankSMS | null {
   if (generalAmtMatch && (isDebit || isCredit || isAtm)) {
     const num = parseFloat(generalAmtMatch[2]!.replace(/,/g, ""));
     const cur = generalAmtMatch[1] || generalAmtMatch[3] || "USD";
-    if (num > 0) {
+    if (Number.isFinite(num) && num > 0) {
       const type: TxType = isAtm ? "transfer" : isCredit ? "income" : "expense";
       return {
         type,

@@ -1,12 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { format } from "date-fns";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { differenceInCalendarDays, format, isValid, startOfDay } from "date-fns";
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CheckCircle2, ChevronLeft, ChevronRight, CloudUpload,
   Sparkles, LockKeyhole,
 } from "lucide-react";
 import { useFinance, haptic } from "@/lib/finance/store";
 import { sortByDateDesc, getCategory } from "@/lib/finance/data";
+import { useToday } from "@/lib/finance/use-today";
 import { Card, CategoryIcon, PageHeader, useMoney } from "@/components/finance/ui";
 import { BalanceCard } from "@/components/finance/BalanceCard";
 import { BankSmsDetector } from "@/components/finance/BankSmsDetector";
@@ -30,14 +31,25 @@ export const Route = createFileRoute("/")({
 function Home() {
   const f = useFinance();
   const { toBase, money } = useMoney();
+  const today = useToday();
   const [month, setMonth] = useState(() => new Date());
+  const prevTodayMonthRef = useRef(format(today, "yyyy-MM"));
+
+  useEffect(() => {
+    const nextMonthKey = format(today, "yyyy-MM");
+    if (nextMonthKey !== prevTodayMonthRef.current) {
+      const previousKey = prevTodayMonthRef.current;
+      prevTodayMonthRef.current = nextMonthKey;
+      setMonth((m) => (format(m, "yyyy-MM") === previousKey ? today : m));
+    }
+  }, [today]);
 
   const stats = useMemo(() => {
     const y = month.getFullYear(), m = month.getMonth();
     let spent = 0, earned = 0;
     for (const e of f.expenses) {
       const d = new Date(e.date);
-      if (d.getFullYear() !== y || d.getMonth() !== m) continue;
+      if (isNaN(d.getTime()) || d.getFullYear() !== y || d.getMonth() !== m) continue;
       const v = toBase(e.amount, e.currency);
       if (e.type === "income") earned += v;
       else if (e.type === "expense") spent += v;
@@ -51,15 +63,12 @@ function Home() {
     () => [...f.subscriptions].sort((a, b) => +new Date(a.nextDue) - +new Date(b.nextDue)).slice(0, 3),
     [f.subscriptions],
   );
-  const isThisMonth = format(month, "yyyy-MM") === format(new Date(), "yyyy-MM");
+  const isThisMonth = format(month, "yyyy-MM") === format(today, "yyyy-MM");
   const budgetPct = f.monthlyBudget > 0 ? (stats.spent / f.monthlyBudget) * 100 : 0;
 
-  const daysRemaining = useMemo(() => {
-    if (!isThisMonth) return 1;
-    const now = new Date();
-    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-    return Math.max(1, daysInMonth - now.getDate() + 1);
-  }, [isThisMonth]);
+  const daysRemaining = isThisMonth
+    ? Math.max(1, new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate() - today.getDate() + 1)
+    : 1;
 
   const budgetRemaining = Math.max(0, f.monthlyBudget - stats.spent);
   const safeToSpendToday = Math.round(budgetRemaining / daysRemaining);
@@ -73,7 +82,7 @@ function Home() {
     <div className="animate-rise">
       <PageHeader
         title={`Hi, ${f.userName}`}
-        subtitle={format(new Date(), "EEEE, MMMM d")}
+        subtitle={format(today, "EEEE, MMMM d")}
         right={
           <Button variant="ghost" size="icon"
             onClick={() => { haptic(5); f.lock(); }}
@@ -127,11 +136,15 @@ function Home() {
           </div>}
 
           {f.monthlyBudget > 0 && isThisMonth && (
-            <div className="mt-3.5 flex items-center justify-between rounded-2xl bg-hero-foreground/10 px-3.5 py-2 text-xs">
+            <div className="mt-3.5 flex items-center justify-between gap-2 rounded-2xl bg-hero-foreground/10 px-3.5 py-2 text-xs">
               <span className="flex items-center gap-1.5 opacity-85">
-                <Sparkles className="h-3.5 w-3.5 text-accent" /> Safe to spend today
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-accent" />
+                <span>Safe to spend today</span>
+                <span className="rounded-full bg-hero-foreground/15 px-1.5 py-0.5 text-[10px] font-semibold">
+                  {daysRemaining}d left
+                </span>
               </span>
-              <span className="font-display text-sm font-bold">
+              <span className="shrink-0 font-display text-sm font-bold tabular-nums">
                 {stats.spent >= f.monthlyBudget ? "Budget reached" : `${money(safeToSpendToday)} / day`}
               </span>
             </div>
@@ -152,35 +165,42 @@ function Home() {
           <h2 className="font-display text-lg font-bold">Upcoming renewals</h2>
           <Link to="/commitments" className="text-sm font-semibold text-primary">See all</Link>
         </div>
-        {upcoming.length === 0 ? (
-          <Card className="text-sm text-muted-foreground">No subscriptions yet.</Card>
-        ) : (
-          <Card className="divide-y p-0">
-            {upcoming.map((s) => {
-              const days = Math.ceil((+new Date(s.nextDue) - Date.now()) / 86400000);
-              const dueIn7Days = days >= 0 && days <= 7;
-              return (
-                <div key={s.id} className="flex items-center gap-3 p-4">
-                  <CategoryIcon id={s.category} size="sm" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <p className="truncate text-sm font-semibold">{s.name}</p>
-                      {dueIn7Days && (
-                        <span className="rounded-full bg-warning/15 px-1.5 py-0.2 text-[10px] font-bold text-warning">
-                          {days === 0 ? "Today" : `${days}d`}
-                        </span>
-                      )}
-                    </div>
-                    <p className={cn("text-xs", dueIn7Days ? "font-semibold text-warning" : "text-muted-foreground")}>
-                      {days <= 0 ? "Due today" : `in ${days} day${days === 1 ? "" : "s"}`} · {format(new Date(s.nextDue), "MMM d")}
-                    </p>
+        <Card className="divide-y p-0">
+          {upcoming.map((s) => {
+            const due = new Date(s.nextDue);
+            const validDue = isValid(due);
+            const days = validDue ? differenceInCalendarDays(startOfDay(due), startOfDay(today)) : 0;
+            const overdue = days < 0;
+            const dueIn7Days = days >= 0 && days <= 7;
+            return (
+              <Link key={s.id} to="/commitments" className="flex items-center gap-3 p-4 transition hover:bg-muted/40 active:bg-muted/50">
+                <CategoryIcon id={s.category} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <p className="truncate text-sm font-semibold">{s.name}</p>
+                    {overdue ? (
+                      <span className="rounded-full bg-destructive/15 px-1.5 py-0.2 text-[10px] font-bold text-destructive">
+                        Overdue
+                      </span>
+                    ) : dueIn7Days ? (
+                      <span className="rounded-full bg-warning/15 px-1.5 py-0.2 text-[10px] font-bold text-warning">
+                        {days === 0 ? "Today" : `${days}d`}
+                      </span>
+                    ) : null}
                   </div>
-                  <p className="text-sm font-bold">{money(s.amount)}</p>
+                  <p className={cn("text-xs", overdue ? "font-semibold text-destructive" : dueIn7Days ? "font-semibold text-warning" : "text-muted-foreground")}>
+                    {overdue
+                      ? `Overdue by ${Math.abs(days)}d`
+                      : days === 0
+                        ? "Due today"
+                        : `in ${days} day${days === 1 ? "" : "s"}`} · {validDue ? format(due, "MMM d") : "Unknown date"}
+                  </p>
                 </div>
-              );
-            })}
-          </Card>
-        )}
+                <p className="text-sm font-bold">{money(s.amount)}</p>
+              </Link>
+            );
+          })}
+        </Card>
       </div>}
 
       {/* recent activity */}
@@ -197,6 +217,8 @@ function Home() {
             const categoryLabel = isTransfer
               ? (e.paymentMethod === "Cash" ? "Transfer to Cash" : "Transfer to Account")
               : c.label;
+            const d = new Date(e.date);
+            const dateLabel = isValid(d) ? format(d, "MMM d") : "Unknown";
             return (
               <button key={e.id} onClick={() => { haptic(5); f.openDetail(e); }} className="flex w-full items-center gap-3 p-4 text-left transition active:bg-muted/50">
                 {isTransfer ? (
@@ -208,7 +230,7 @@ function Home() {
                 )}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold">{e.title}</p>
-                  <p className="truncate text-xs text-muted-foreground">{categoryLabel} · {format(new Date(e.date), "MMM d")}{e.note ? ` · ${e.note}` : ""}</p>
+                  <p className="truncate text-xs text-muted-foreground">{categoryLabel} · {dateLabel}{e.note ? ` · ${e.note}` : ""}</p>
                 </div>
                 <p className={cn("text-sm font-bold", income ? "text-success" : isTransfer ? "text-muted-foreground" : "text-foreground")}>
                   {income ? "+" : isTransfer ? "" : "−"}{money(e.amount, e.currency)}
@@ -218,8 +240,10 @@ function Home() {
           })}
         </Card>}
 
-        {/* Bank SMS Detector */}
-        <details className="mt-5 border-t pt-3"><summary className="cursor-pointer text-xs font-semibold text-muted-foreground">Import a bank message</summary><div className="mt-3"><BankSmsDetector /></div></details>
+        {/* Bank SMS Detector: prominent card when detected, compact disclosed import when idle */}
+        <div className="mt-5">
+          <BankSmsDetector />
+        </div>
       </div>
 
     </div>

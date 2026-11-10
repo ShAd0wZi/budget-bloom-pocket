@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { FileSpreadsheet, Loader2, CheckCircle2, ExternalLink } from "lucide-react";
+import { useEffect, useState } from "react";
+import { FileSpreadsheet, Loader2, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -24,6 +24,10 @@ export function ConnectSheetModal({
   const f = useFinance();
   const [url, setUrl] = useState(f.backendUrl || "");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (open) setUrl(f.backendUrl || "");
+  }, [open, f.backendUrl]);
 
   const clean = url.trim();
   const isAppsScriptUrl = /script\.google\.com\/macros\/s\/[^\s/]+/i.test(clean);

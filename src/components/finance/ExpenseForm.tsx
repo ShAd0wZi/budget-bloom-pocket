@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CATEGORIES, CURRENCIES, PAYMENT_METHODS, convert, fmt, parseSmartInput, type CategoryId, type TxType } from "@/lib/finance/data";
+import { CATEGORIES, CURRENCIES, PAYMENT_METHODS, convert, fmt, parseSmartInput, sanitizeDecimal, type CategoryId, type TxType } from "@/lib/finance/data";
 import { useFinance, haptic } from "@/lib/finance/store";
 import { cn } from "@/lib/utils";
 
@@ -48,19 +48,35 @@ export function ExpenseForm() {
   useEffect(() => {
     if (!f.formOpen.open) return;
     const e = editing;
+    const initialType = e?.type ?? f.formOpen.initialType ?? "expense";
+    const parsedDate = e ? new Date(e.date) : new Date();
     setSmart("");
     setAmount(e ? String(e.amount) : "");
     setCurrency(e?.currency ?? f.currency);
-    setCategory(e?.category ?? (f.formOpen.initialType === "transfer" ? "other" : "food"));
+    setCategory(
+      e?.category ??
+        (initialType === "transfer" ? "other" : initialType === "income" ? "salary" : "food"),
+    );
     setTitle(e?.title ?? "");
     setNote(e?.note ?? "");
-    setDate(e ? new Date(e.date) : new Date());
-    setType(e?.type ?? f.formOpen.initialType ?? "expense");
+    setDate(isNaN(parsedDate.getTime()) ? new Date() : parsedDate);
+    setType(initialType);
     setMethod(e?.paymentMethod ?? "Card");
     setReceipt(e?.receipt);
     setExtrasOpen(Boolean(e?.note || e?.receipt));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [f.formOpen]);
+
+  const changeType = (nextType: TxType) => {
+    setType(nextType);
+    if (!editing) {
+      if (nextType === "income" && (category === "food" || category === "other")) {
+        setCategory("salary");
+      } else if (nextType === "expense" && (category === "salary" || category === "other")) {
+        setCategory("food");
+      }
+    }
+  };
 
   const applySmart = (text: string) => {
     const r = parseSmartInput(text);
@@ -96,10 +112,9 @@ export function ExpenseForm() {
   };
 
   const num = parseFloat(amount);
-  const save = async () => {
+  const save = () => {
     if (!num || num <= 0) { toast.error("Enter an amount greater than 0"); return; }
     setBusy(true);
-    await new Promise((r) => setTimeout(r, 350));
     const cat = CATEGORIES.find((c) => c.id === category) ?? CATEGORIES[CATEGORIES.length - 1];
     const defaultTitle =
       type === "transfer"
@@ -144,7 +159,7 @@ export function ExpenseForm() {
           {/* type */}
           <div className="grid grid-cols-3 gap-1 rounded-2xl bg-muted p-1" role="group" aria-label="Entry type">
             {(["expense", "income", "transfer"] as TxType[]).map((t) => (
-              <Button variant="ghost" key={t} aria-pressed={type === t} onClick={() => setType(t)}
+              <Button variant="ghost" key={t} aria-pressed={type === t} onClick={() => changeType(t)}
                 className={cn("rounded-xl py-2 text-sm font-semibold capitalize transition", type === t ? "bg-card text-foreground shadow-card" : "text-muted-foreground")}>{t}</Button>
             ))}
           </div>
@@ -156,7 +171,7 @@ export function ExpenseForm() {
                 <SelectTrigger className="h-16 w-24 rounded-2xl font-semibold" aria-label="Currency"><SelectValue /></SelectTrigger>
                 <SelectContent>{CURRENCIES.map((c) => <SelectItem key={c.code} value={c.code}>{c.code}</SelectItem>)}</SelectContent>
               </Select>
-              <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} placeholder="0.00" aria-label="Amount"
+              <input inputMode="decimal" value={amount} onChange={(e) => setAmount(sanitizeDecimal(e.target.value))} placeholder="0.00" aria-label="Amount"
                 className="h-16 min-w-0 flex-1 rounded-2xl border bg-card px-4 font-display text-3xl font-bold outline-none focus:ring-2 focus:ring-ring" />
             </div>
             {currency !== f.currency && num > 0 && (
@@ -230,12 +245,12 @@ export function ExpenseForm() {
             </div>
           </div>
 
-          <Button variant="ghost" className="w-full justify-between text-muted-foreground" aria-expanded={extrasOpen} aria-controls="expense-extras" onClick={() => setExtrasOpen(!extrasOpen)}>More options<span aria-hidden="true">{extrasOpen ? "−" : "+"}</span></Button>
+          <Button variant="ghost" className="w-full justify-between text-muted-foreground" aria-expanded={extrasOpen} aria-controls="expense-extras" onClick={() => setExtrasOpen(!extrasOpen)}>Smart fill, note &amp; receipt<span aria-hidden="true">{extrasOpen ? "−" : "+"}</span></Button>
           {extrasOpen && <div id="expense-extras" className="space-y-4 border-t pt-4">
           {/* smart bar */}
           <div className="flex items-center gap-2 rounded-2xl border bg-muted/50 p-1.5 pl-3">
             <Sparkles className="h-4 w-4 shrink-0 text-primary" />
-            <input value={smart} onChange={(e) => setSmart(e.target.value)} onKeyDown={(e) => e.key === "Enter" && applySmart(smart)}
+            <input value={smart} onChange={(e) => setSmart(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applySmart(smart); } }}
               placeholder={type === "transfer" ? "e.g. transfer 50 to cash" : "45 coffee with team"} aria-label="Smart input" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
             <Button size="icon" variant="ghost" className={cn("rounded-xl", listening && "animate-pulse text-destructive")} onClick={voice} aria-label="Voice input"><Mic className="h-4 w-4" /></Button>
             <Button size="sm" className="rounded-xl" onClick={() => applySmart(smart)} disabled={!smart.trim()}>Fill</Button>

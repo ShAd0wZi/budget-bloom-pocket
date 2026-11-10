@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import { useLocation } from "@tanstack/react-router";
-import { ArrowLeftRight, Banknote, Check, ChevronDown, ChevronUp, CreditCard, Sparkles, Wallet } from "lucide-react";
+import { ArrowLeftRight, Banknote, ChevronDown, ChevronUp, CreditCard, Wallet } from "lucide-react";
 import { useFinance, haptic } from "@/lib/finance/store";
 import { computeBalances } from "@/lib/finance/balances";
+import { useToday } from "@/lib/finance/use-today";
 import { useMoney } from "./ui";
 import { cn } from "@/lib/utils";
 
@@ -11,22 +12,24 @@ export function GlancePill() {
   const loc = useLocation();
   const { toBase, money } = useMoney();
   const [expanded, setExpanded] = useState(false);
+  const today = useToday();
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const b = useMemo(() => computeBalances(f.expenses, toBase), [f.expenses, f.currency]);
 
   // Compute month spent & budget progress
-  const now = new Date();
-  const y = now.getFullYear(), m = now.getMonth();
+  const y = today.getFullYear(), m = today.getMonth();
   const spent = useMemo(() => {
     let s = 0;
     for (const e of f.expenses) {
       const d = new Date(e.date);
-      if (d.getFullYear() === y && d.getMonth() === m && e.type === "expense") {
+      if (!isNaN(d.getTime()) && d.getFullYear() === y && d.getMonth() === m && e.type === "expense") {
         s += toBase(e.amount, e.currency);
       }
     }
     return s;
-  }, [f.expenses, y, m]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [f.expenses, f.currency, y, m]);
 
   // Don't show on Home (route /) because Home already has the large Hero balance card
   // Don't show on Settings or if user disabled it

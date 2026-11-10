@@ -1,11 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { differenceInCalendarDays, format, parseISO } from "date-fns";
+import { differenceInCalendarDays, format, isValid, parseISO } from "date-fns";
 import { IconPlans as CalendarDays, IconSavings as PiggyBank } from "@/components/finance/icons";
 import { GOAL_ICONS, GoalIcon, IconGoal as Target, IconGoalPlus as Plus, IconGoalMinus as Minus, IconGoalDelete as Trash2, IconGoalAward as Trophy } from "@/components/finance/goal-icons";
 import { toast } from "sonner";
 import { useFinance, haptic } from "@/lib/finance/store";
-import { type Goal } from "@/lib/finance/data";
+import { sanitizeDecimal, type Goal } from "@/lib/finance/data";
+import { useToday } from "@/lib/finance/use-today";
 import { Bar, Card, EmptyState, PageHeader, useMoney } from "@/components/finance/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,7 +33,8 @@ export type { Goal };
 function Savings() {
   const f = useFinance();
   const { money } = useMoney();
-  const goals = f.goals ?? [];
+  const today = useToday();
+  const goals = useMemo(() => f.goals ?? [], [f.goals]);
   const [editing, setEditing] = useState<Goal | "new" | null>(null);
   const [moving, setMoving] = useState<{ goal: Goal; dir: 1 | -1 } | null>(null);
 
@@ -68,7 +70,9 @@ function Savings() {
         ) : goals.map((g) => {
           const pct = g.target ? (g.saved / g.target) * 100 : 0;
           const left = Math.max(0, g.target - g.saved);
-          const days = g.deadline ? differenceInCalendarDays(parseISO(g.deadline), new Date()) : null;
+          const parsedDeadline = g.deadline ? parseISO(g.deadline) : null;
+          const validDeadline = Boolean(parsedDeadline && isValid(parsedDeadline));
+          const days = validDeadline && parsedDeadline ? differenceInCalendarDays(parsedDeadline, today) : null;
           const perMonth = days && days > 0 && left > 0 ? left / Math.max(1, days / 30) : null;
           const done = g.saved >= g.target;
           return (
@@ -84,10 +88,10 @@ function Savings() {
               <div className="mt-3"><Bar value={pct} color={done ? "var(--success)" : "var(--primary)"} /></div>
               <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                 {done ? <span className="flex items-center gap-1 font-semibold text-success"><Trophy className="h-4 w-4" />Goal reached</span> : <span className="tabular-nums">{money(left)} to go</span>}
-                {g.deadline && (
+                {validDeadline && parsedDeadline && (
                   <span className={cn("flex items-center gap-1", days !== null && days < 0 && !done && "text-destructive")}>
                     <CalendarDays className="h-3 w-3" />
-                    {days !== null && days < 0 ? "Overdue" : format(parseISO(g.deadline), "d MMM yyyy")}
+                    {days !== null && days < 0 ? "Overdue" : format(parsedDeadline, "d MMM yyyy")}
                   </span>
                 )}
               </div>
@@ -113,6 +117,7 @@ function Savings() {
       />
       <MoveDialog
         state={moving}
+        currency={f.currency}
         onClose={() => setMoving(null)}
         onConfirm={(amount) => {
           if (!moving) return;
@@ -162,7 +167,7 @@ function GoalDialog({ goal, onClose, onSave, onDelete }: { goal: Goal | "new" | 
             ))}
           </div>
           <div className="space-y-1.5"><Label htmlFor="g-name">Name</Label><Input id="g-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Emergency fund" /></div>
-          <div className="space-y-1.5"><Label htmlFor="g-target">Target amount</Label><Input id="g-target" inputMode="decimal" type="number" min="0" step="any" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="100000" /></div>
+          <div className="space-y-1.5"><Label htmlFor="g-target">Target amount</Label><Input id="g-target" inputMode="decimal" value={target} onChange={(e) => setTarget(sanitizeDecimal(e.target.value))} placeholder="1000" /></div>
           <div className="space-y-1.5"><Label htmlFor="g-date">Target date (optional)</Label><Input id="g-date" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} /></div>
           <Button type="submit" className="w-full rounded-2xl" disabled={!valid}>{existing ? "Save changes" : "Create goal"}</Button>
           {existing && (confirmDel ? (
@@ -179,22 +184,36 @@ function GoalDialog({ goal, onClose, onSave, onDelete }: { goal: Goal | "new" | 
   );
 }
 
-function MoveDialog({ state, onClose, onConfirm }: { state: { goal: Goal; dir: 1 | -1 } | null; onClose: () => void; onConfirm: (n: number) => void }) {
+function MoveDialog({ state, currency, onClose, onConfirm }: { state: { goal: Goal; dir: 1 | -1 } | null; currency: string; onClose: () => void; onConfirm: (n: number) => void }) {
   const { money } = useMoney();
   const [amount, setAmount] = useState("");
   useEffect(() => { if (state) setAmount(""); }, [state]);
   const n = Number(amount);
   const max = state?.dir === -1 ? state.goal.saved : Infinity;
   const valid = n > 0 && n <= max;
-  const quick = state ? [500, 1000, 5000].filter((q) => q <= max) : [];
+  const highUnit = currency === "LKR" || currency === "INR" || currency === "JPY";
+  const presets = highUnit ? [500, 1000, 5000] : [25, 100, 250];
+  const quick = state ? presets.filter((q) => q <= max) : [];
+  const remainingToTarget = state?.dir === 1 && state.goal.target > state.goal.saved ? Math.round((state.goal.target - state.goal.saved) * 100) / 100 : 0;
+
   return (
     <Dialog open={!!state} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-sm rounded-3xl">
         <DialogHeader><DialogTitle className="flex items-center gap-2 break-words"><GoalIcon value={state?.goal.emoji} className="h-6 w-6 shrink-0 text-primary" /><span className="min-w-0">{state?.dir === 1 ? "Add to" : "Withdraw from"} {state?.goal.name}</span></DialogTitle></DialogHeader>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (valid) onConfirm(n); }}>
-          <Input autoFocus aria-label="Amount" inputMode="decimal" type="number" min="0" step="any" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" className="h-14 text-center text-2xl font-bold tabular-nums" />
-          <div className="flex justify-center gap-2">
+          <Input autoFocus aria-label="Amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(sanitizeDecimal(e.target.value))} placeholder="0" className="h-14 text-center text-2xl font-bold tabular-nums" />
+          <div className="flex flex-wrap justify-center gap-2">
             {quick.map((q) => <Button key={q} type="button" size="sm" variant="secondary" className="rounded-xl tabular-nums" onClick={() => setAmount(String(q))}>{money(q)}</Button>)}
+            {state?.dir === 1 && remainingToTarget > 0 && !quick.includes(remainingToTarget) && (
+              <Button type="button" size="sm" variant="secondary" className="rounded-xl tabular-nums" onClick={() => setAmount(String(remainingToTarget))}>
+                Finish ({money(remainingToTarget)})
+              </Button>
+            )}
+            {state?.dir === -1 && state.goal.saved > 0 && (
+              <Button type="button" size="sm" variant="secondary" className="rounded-xl tabular-nums" onClick={() => setAmount(String(state.goal.saved))}>
+                All ({money(state.goal.saved)})
+              </Button>
+            )}
           </div>
           {state?.dir === -1 && <p className="text-center text-xs text-muted-foreground tabular-nums">Available: {money(state.goal.saved)}</p>}
           <Button type="submit" className="w-full rounded-2xl" disabled={!valid}>{state?.dir === 1 ? "Add money" : "Withdraw"}</Button>

@@ -22,10 +22,11 @@ public class WidgetBridgePlugin extends Plugin {
         String cash = call.getString("cash", "Cash $0.00");
         String account = call.getString("account", "Account $0.00");
         String budgetPct = call.getString("budgetPct", "Budget 0%");
+        JSObject safeByDay = call.getObject("safeToSpendByDay");
 
         Context context = getContext();
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        prefs.edit()
+        SharedPreferences.Editor editor = prefs.edit()
             .putString("spent", spent)
             .putString("cash", cash)
             .putString("account", account)
@@ -37,12 +38,18 @@ public class WidgetBridgePlugin extends Plugin {
             .putString("budgetAmounts", call.getString("budgetAmounts", "—"))
             .putString("budgetLabel", call.getString("budgetLabel", "Monthly budget"))
             .putString("safeToSpend", call.getString("safeToSpend", "No budget set"))
+            .putString("safeToSpendMonth", call.getString("safeToSpendMonth", ""))
             .putString("lowBalanceText", call.getString("lowBalanceText", ""))
             .putInt("budgetProgress", call.getInt("budgetProgress", 0))
             .putBoolean("cashNegative", call.getBoolean("cashNegative", false))
             .putBoolean("accountNegative", call.getBoolean("accountNegative", false))
-            .putBoolean("overBudget", call.getBoolean("overBudget", false))
-            .apply();
+            .putBoolean("overBudget", call.getBoolean("overBudget", false));
+        if (safeByDay != null) {
+            editor.putString("safeToSpendByDay", safeByDay.toString());
+        } else {
+            editor.remove("safeToSpendByDay");
+        }
+        editor.apply();
 
         LedgerlyWidget.updateAllWidgets(context);
 

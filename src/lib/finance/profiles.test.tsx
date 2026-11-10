@@ -1,6 +1,8 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
+import { format } from 'date-fns';
+import { toast } from 'sonner';
 import { FinanceProvider, useFinance } from './store';
 import { createCredential, passwordDigest, validateSetup, type ProfileSetup } from './profiles';
 
@@ -9,6 +11,7 @@ beforeEach(() => {
   localStorage.clear();
   vi.stubGlobal('crypto', webcrypto);
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.restoreAllMocks();
 });
 describe('local profiles', () => {
   it('collects setup once and restores the chosen name, email, currency and sheet after reopening', async () => {
@@ -40,7 +43,7 @@ describe('local profiles', () => {
     expect(hook.result.current.locked).toBe(true);
     act(() => expect(hook.result.current.tryPin('6789')).toBe('ok'));
   });
-  it('deletes a split without deleting its linked expense', async () => {
+  it('deletes a split without deleting its linked expense and supports editing splits', async () => {
     const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
     await act(async () => hook.result.current.completeSetup(setup));
     act(() => hook.result.current.saveExpense({ id: 'e9', title: 'Dinner', note: '', amount: 100, currency: 'LKR', category: 'food', date: new Date().toISOString(), type: 'expense', paymentMethod: 'Card' }));
@@ -48,6 +51,8 @@ describe('local profiles', () => {
     const split = hook.result.current.splits[0];
     if (!split) throw new Error('Split missing');
     const splitId = split.id;
+    act(() => hook.result.current.saveSplit({ id: splitId, person: 'Sam Updated', note: 'Lunch', amount: 65 }));
+    expect(hook.result.current.splits[0]).toMatchObject({ id: splitId, person: 'Sam Updated', note: 'Lunch', amount: 65 });
     act(() => hook.result.current.deleteSplit(splitId));
     expect(hook.result.current.splits.some(s => s.id === splitId)).toBe(false);
     expect(hook.result.current.expenses.some(e => e.id === 'e9')).toBe(true);
@@ -87,6 +92,89 @@ describe('local profiles', () => {
     expect(fetchSpy).toHaveBeenCalled();
     expect(hook.result.current.sheetConnected).toBe(true);
     expect(hook.result.current.lastSync).toBeTruthy();
+  });
+
+  it('prevents offline-deleted records from resurrecting during remote sync', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
+    await act(async () => hook.result.current.completeSetup(setup));
+    act(() => {
+      hook.result.current.saveExpense({ id: 'exp_offline', title: 'Deleted offline', note: '', amount: 100, currency: 'LKR', category: 'food', date: new Date().toISOString(), type: 'expense', paymentMethod: 'Card' });
+      hook.result.current.deleteExpense('exp_offline');
+    });
+    expect(hook.result.current.deletedIds?.expenses).toContain('exp_offline');
+
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    const fetchSpy = vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
+      if (body.action === 'delete_expense') {
+        return { ok: true, json: async () => ({ success: true }) };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          success: true,
+          expenses: [{ id: 'exp_offline', title: 'Deleted offline', amount: 100, currency: 'LKR', category: 'food', date: new Date().toISOString(), type: 'expense' }],
+          recurring: [],
+          splits: [],
+          budgets: [],
+          timestamp: new Date().toISOString(),
+        }),
+      };
+    }) as unknown as typeof fetch;
+    vi.stubGlobal('fetch', fetchSpy);
+
+    act(() => hook.result.current.set({ backendUrl: 'https://script.google.com/macros/s/test-app/exec' }));
+    await act(async () => hook.result.current.sync());
+    expect(hook.result.current.expenses.some(e => e.id === 'exp_offline')).toBe(false);
+    expect(hook.result.current.deletedIds?.expenses).not.toContain('exp_offline');
+  });
+
+  it('triggers budget alert warnings when category or monthly limits cross 80% and 100%', async () => {
+    const warnSpy = vi.spyOn(toast, 'warning').mockImplementation(() => '');
+    const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
+    await act(async () => hook.result.current.completeSetup(setup));
+
+    act(() => {
+      hook.result.current.setAutoBudget(false);
+      hook.result.current.syncProfile({ monthlyBudget: 1000 });
+      hook.result.current.saveBudget('food', format(new Date(), 'yyyy-MM'), 200);
+    });
+
+    act(() => {
+      hook.result.current.saveExpense({ title: 'Team Lunch', note: '', amount: 170, currency: 'LKR', category: 'food', date: new Date().toISOString(), type: 'expense', paymentMethod: 'Card' });
+    });
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Food & Drink reached 85%'));
+
+    act(() => {
+      hook.result.current.saveExpense({ title: 'Big Dinner', note: '', amount: 900, currency: 'LKR', category: 'food', date: new Date().toISOString(), type: 'expense', paymentMethod: 'Card' });
+    });
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Food & Drink budget exceeded'));
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Monthly budget exceeded'));
+  });
+
+  it('recalculates smart budget when profile currency changes and restores deleted subscriptions cleanly', async () => {
+    const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
+    await act(async () => hook.result.current.completeSetup(setup));
+
+    act(() => {
+      hook.result.current.saveExpense({ title: 'Salary', note: '', amount: 3000, currency: 'LKR', category: 'salary', date: new Date().toISOString(), type: 'income', paymentMethod: 'Card' });
+      hook.result.current.saveSub({ id: 'sub_1', name: 'Music', amount: 500, frequency: 'monthly', nextDue: new Date().toISOString(), category: 'entertainment' });
+    });
+    expect(hook.result.current.monthlyBudget).toBe(2250);
+
+    // Converting LKR 3000 -> USD (~10 USD -> 75% capped at minimum 50)
+    act(() => {
+      hook.result.current.syncProfile({ currency: 'USD' });
+    });
+    expect(hook.result.current.currency).toBe('USD');
+    expect(hook.result.current.monthlyBudget).toBe(50);
+
+    const sub = hook.result.current.subscriptions[0]!;
+    act(() => hook.result.current.deleteSub(sub.id));
+    expect(hook.result.current.subscriptions).toHaveLength(0);
+    act(() => hook.result.current.restoreSub(sub));
+    expect(hook.result.current.subscriptions).toHaveLength(1);
   });
 
   it('accepts the local password and rejects a different password', async () => {
