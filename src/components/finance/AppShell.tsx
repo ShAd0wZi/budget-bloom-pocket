@@ -58,12 +58,17 @@ export function AppShell({ children }: { children: ReactNode }) {
       <ExpenseForm />
       <ExpenseDetail />
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 mx-auto max-w-md border-t bg-card/90 px-2 pt-2 backdrop-blur-xl pb-safe">
-        <div className="relative grid grid-cols-6">
-          {NAV.map((n) => {
-            const active = n.to === "/" ? loc.pathname === "/" : loc.pathname.startsWith(n.to);
+        <div className="relative grid grid-cols-5">
+          {NAV.filter((n) => n.to !== "/savings").map((n) => {
+            const active =
+              n.to === "/"
+                ? loc.pathname === "/"
+                : n.to === "/commitments"
+                  ? loc.pathname.startsWith("/commitments") || loc.pathname.startsWith("/savings")
+                  : loc.pathname.startsWith(n.to);
             const Icon = n.icon;
             return (
-              <Link key={n.to} to={n.to} onClick={() => haptic(5)} aria-current={active ? "page" : undefined} className={cn("group flex flex-col items-center gap-1 py-1 text-[10px] font-semibold tracking-wide transition-colors", active ? "text-primary" : "text-muted-foreground hover:text-foreground")}>
+              <Link key={n.to} to={n.to} onClick={() => haptic(5)} aria-current={active ? "page" : undefined} className={cn("group flex min-h-[44px] flex-col items-center justify-center gap-1 py-1 text-[11px] font-semibold tracking-wide transition-colors", active ? "text-primary" : "text-muted-foreground hover:text-foreground")}>
                 <span className={cn("grid h-8 w-12 place-items-center rounded-full transition-all duration-300", active ? "bg-primary/15 shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--primary)_30%,transparent)]" : "group-active:scale-90")}>
                   <Icon className={cn("h-[22px] w-[22px] transition-transform duration-300", active && "scale-110")} />
                 </span>{n.label}
@@ -74,7 +79,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </nav>
       {/* FAB: right-aligned inside the max-w-md column at all viewport widths.
           Tap = log expense, hold = move money between cash and account. */}
-      {loc.pathname !== "/settings" && loc.pathname !== "/savings" && <Fab />}
+      <Fab />
     </div>
   );
 }

@@ -119,8 +119,11 @@ export function normalizeCategory(cat?: string): CategoryId {
     case "bills":
     case "utilities":
     case "bills & utilities":
-    case "subscriptions":
       return "bills";
+    case "subscriptions":
+    case "subscription":
+    case "recurring":
+      return "subscriptions";
     case "entertainment":
     case "fun":
       return "entertainment";
@@ -135,6 +138,19 @@ export function normalizeCategory(cat?: string): CategoryId {
     case "salary":
     case "income":
       return "salary";
+    case "gift":
+    case "gift & family":
+    case "family":
+    case "allowance":
+      return "gift";
+    case "refund":
+    case "cashback":
+    case "reimbursement":
+      return "refund";
+    case "carryover":
+    case "carry-over":
+    case "carry over":
+      return "carryover";
     default:
       return "other";
   }

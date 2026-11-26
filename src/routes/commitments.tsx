@@ -4,14 +4,16 @@ import { differenceInCalendarDays, format, isValid, startOfDay } from "date-fns"
 import { AlertTriangle, Check, HandCoins, Pencil, Plus, RefreshCw, Repeat, Send, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { useFinance, haptic } from "@/lib/finance/store";
-import { CATEGORIES, sanitizeDecimal, type CategoryId, type Frequency, type Split, type Subscription } from "@/lib/finance/data";
+import { CATEGORIES, EXPENSE_CATEGORIES, sanitizeDecimal, type CategoryId, type Frequency, type Split, type Subscription } from "@/lib/finance/data";
 import { useToday } from "@/lib/finance/use-today";
 import { Card, CategoryIcon, EmptyState, PageHeader, useMoney } from "@/components/finance/ui";
+import { SavingsPanel } from "./savings";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 
@@ -41,6 +43,7 @@ function Commitments() {
   const f = useFinance();
   const { money } = useMoney();
   const today = useToday();
+  const [tab, setTab] = useState<"bills" | "savings">("bills");
   const [subOpen, setSubOpen] = useState(false);
   const [splitOpen, setSplitOpen] = useState(false);
   const [editing, setEditing] = useState<Subscription | undefined>();
@@ -73,19 +76,28 @@ function Commitments() {
   return (
     <div className="animate-rise">
       <PageHeader
-        title="Plans & splits"
-        subtitle="Recurring costs and shared bills"
+        title="Plans"
+        subtitle="Subscriptions, splits & savings goals"
         right={
-          <button
-            onClick={() => { setEditing(undefined); setSubOpen(true); haptic(5); }}
-            aria-label="Add subscription"
-            className="grid h-11 w-11 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-card transition active:scale-90"
-          >
-            <Plus className="h-5 w-5" />
-          </button>
+          tab === "bills" ? (
+            <button
+              onClick={() => { setEditing(undefined); setSubOpen(true); haptic(5); }}
+              aria-label="Add subscription"
+              className="grid h-11 w-11 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-card transition active:scale-90"
+            >
+              <Plus className="h-5 w-5" />
+            </button>
+          ) : undefined
         }
       />
 
+      <Tabs value={tab} onValueChange={(v) => { if (v === "bills" || v === "savings") setTab(v); }}>
+        <TabsList aria-label="Plans sections" className="mx-5 mb-4 grid h-11 grid-cols-2">
+          <TabsTrigger value="bills">Bills &amp; splits</TabsTrigger>
+          <TabsTrigger value="savings">Savings</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="bills">
       {/* totals */}
       <div className="grid grid-cols-2 gap-3 px-5">
         <Card>
@@ -159,14 +171,14 @@ function Commitments() {
                         }
                       }}
                       aria-label={`Mark ${s.name} as paid`}
-                      className="grid h-9 w-9 place-items-center rounded-xl text-muted-foreground transition hover:bg-primary/10 hover:text-primary active:scale-90"
+                      className="grid h-10 w-10 place-items-center rounded-xl text-muted-foreground transition hover:bg-primary/10 hover:text-primary active:scale-90"
                     >
                       <RefreshCw className="h-4 w-4" />
                     </button>
                     <button
                       onClick={() => { setEditing(s); setSubOpen(true); }}
                       aria-label={`Edit ${s.name}`}
-                      className="grid h-9 w-9 place-items-center rounded-xl text-muted-foreground transition hover:bg-muted active:scale-90"
+                      className="grid h-10 w-10 place-items-center rounded-xl text-muted-foreground transition hover:bg-muted active:scale-90"
                     >
                       <Pencil className="h-4 w-4" />
                     </button>
@@ -183,7 +195,7 @@ function Commitments() {
                         });
                       }}
                       aria-label={`Delete ${s.name}`}
-                      className="grid h-9 w-9 place-items-center rounded-xl text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive active:scale-90"
+                      className="grid h-10 w-10 place-items-center rounded-xl text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive active:scale-90"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -232,7 +244,7 @@ function Commitments() {
                       }}
                       aria-label={`Send reminder to ${s.person}`}
                       title={`Send reminder to ${s.person}`}
-                      className="grid h-9 w-9 place-items-center rounded-xl border text-muted-foreground transition hover:bg-primary/10 hover:text-primary active:scale-90"
+                      className="grid h-10 w-10 place-items-center rounded-xl border text-muted-foreground transition hover:bg-primary/10 hover:text-primary active:scale-90"
                     >
                       <Send className="h-4 w-4" />
                     </button>
@@ -240,7 +252,7 @@ function Commitments() {
                   <button
                     onClick={() => { setEditingSplit(s); setSplitOpen(true); }}
                     aria-label={`Edit split with ${s.person}`}
-                    className="grid h-9 w-9 place-items-center rounded-xl text-muted-foreground transition hover:bg-muted active:scale-90"
+                    className="grid h-10 w-10 place-items-center rounded-xl text-muted-foreground transition hover:bg-muted active:scale-90"
                   >
                     <Pencil className="h-4 w-4" />
                   </button>
@@ -248,17 +260,34 @@ function Commitments() {
                     onClick={() => { haptic(8); f.toggleSplit(s.id); toast.success(s.settled ? "Marked as open" : `${s.person} settled up`); }}
                     aria-label={s.settled ? `Reopen split with ${s.person}` : `Mark ${s.person} as settled`}
                     className={cn(
-                      "grid h-9 w-9 place-items-center rounded-xl transition active:scale-90",
+                      "grid h-10 w-10 place-items-center rounded-xl transition active:scale-90",
                       s.settled ? "bg-success/15 text-success" : "border text-muted-foreground hover:bg-success/10 hover:text-success",
                     )}
                   >
                     <Check className="h-4 w-4" />
                   </button>
                   <AlertDialog>
-                    <AlertDialogTrigger asChild><Button variant="ghost" size="icon" aria-label={`Delete split with ${s.person}`} className="h-9 w-9 shrink-0 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></Button></AlertDialogTrigger>
+                    <AlertDialogTrigger asChild><Button variant="ghost" size="icon" aria-label={`Delete split with ${s.person}`} className="h-10 w-10 shrink-0 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></Button></AlertDialogTrigger>
                     <AlertDialogContent className="max-w-[92vw] sm:max-w-md">
                       <AlertDialogHeader><AlertDialogTitle>Delete split with {s.person}?</AlertDialogTitle><AlertDialogDescription>This removes the {money(s.amount)} split. The original expense will not be deleted.</AlertDialogDescription></AlertDialogHeader>
-                      <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => { f.deleteSplit(s.id); haptic(8); toast.success('Split deleted'); }}>Delete split</AlertDialogAction></AlertDialogFooter>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                          onClick={() => {
+                            const snapshot = s;
+                            f.deleteSplit(s.id);
+                            haptic(8);
+                            toast("Split deleted", {
+                              action: {
+                                label: "Undo",
+                                onClick: () => f.restoreSplit(snapshot),
+                              },
+                            });
+                          }}
+                        >
+                          Delete split
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
                     </AlertDialogContent>
                   </AlertDialog>
                 </div>
@@ -267,6 +296,12 @@ function Commitments() {
           </Card>
         )}
       </div>
+        </TabsContent>
+
+        <TabsContent value="savings">
+          <SavingsPanel embedded />
+        </TabsContent>
+      </Tabs>
 
       <SubDialog open={subOpen} onOpenChange={setSubOpen} editing={editing} />
       <SplitDialog open={splitOpen} onOpenChange={setSplitOpen} editing={editingSplit} />
@@ -280,7 +315,7 @@ function SubDialog({ open, onOpenChange, editing }: { open: boolean; onOpenChang
   const [amount, setAmount] = useState("");
   const [frequency, setFrequency] = useState<Frequency>("monthly");
   const [nextDue, setNextDue] = useState(format(new Date(), "yyyy-MM-dd"));
-  const [category, setCategory] = useState<CategoryId>("entertainment");
+  const [category, setCategory] = useState<CategoryId>("subscriptions");
 
   useEffect(() => {
     if (!open) return;
@@ -289,7 +324,7 @@ function SubDialog({ open, onOpenChange, editing }: { open: boolean; onOpenChang
     setFrequency(editing?.frequency ?? "monthly");
     const due = editing ? new Date(editing.nextDue) : new Date();
     setNextDue(isValid(due) ? format(due, "yyyy-MM-dd") : format(new Date(), "yyyy-MM-dd"));
-    setCategory(editing?.category ?? "entertainment");
+    setCategory(editing?.category ?? "subscriptions");
   }, [open, editing]);
 
   const save = () => {
@@ -327,7 +362,7 @@ function SubDialog({ open, onOpenChange, editing }: { open: boolean; onOpenChang
               <Label>Category</Label>
               <Select value={category} onValueChange={(v) => setCategory(v as CategoryId)}>
                 <SelectTrigger aria-label="Category"><SelectValue /></SelectTrigger>
-                <SelectContent>{CATEGORIES.map((c) => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}</SelectContent>
+                <SelectContent>{EXPENSE_CATEGORIES.map((c) => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}</SelectContent>
               </Select>
             </div>
           </div>

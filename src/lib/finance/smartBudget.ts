@@ -58,7 +58,7 @@ export function calculateSmartBudget(
   const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
   for (const e of expenses) {
-    if (e.type !== 'income') continue;
+    if (e.type !== 'income' || e.category === 'carryover') continue;
     const d = new Date(e.date);
     if (isNaN(d.getTime())) continue;
     const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;

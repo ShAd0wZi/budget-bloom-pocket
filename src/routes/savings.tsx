@@ -31,6 +31,14 @@ export const Route = createFileRoute("/savings")({
 export type { Goal };
 
 function Savings() {
+  return (
+    <main className="animate-rise">
+      <SavingsPanel />
+    </main>
+  );
+}
+
+export function SavingsPanel({ embedded = false }: { embedded?: boolean }) {
   const f = useFinance();
   const { money } = useMoney();
   const today = useToday();
@@ -45,11 +53,20 @@ function Savings() {
   }, [goals]);
 
   return (
-    <main className="animate-rise">
-      <PageHeader
-        title="Savings & goals"
-        right={goals.length > 0 ? <Button size="icon" aria-label="Create a goal" className="rounded-xl" onClick={() => setEditing("new")}><Plus /></Button> : undefined}
-      />
+    <div>
+      {!embedded ? (
+        <PageHeader
+          title="Savings & goals"
+          right={goals.length > 0 ? <Button size="icon" aria-label="Create a goal" className="h-11 w-11 rounded-xl" onClick={() => setEditing("new")}><Plus /></Button> : undefined}
+        />
+      ) : goals.length > 0 ? (
+        <div className="mb-3 flex items-center justify-between px-5">
+          <h2 className="font-display text-lg font-bold">Savings goals</h2>
+          <Button size="sm" className="h-10 gap-1.5 rounded-xl" onClick={() => setEditing("new")}>
+            <Plus className="h-4 w-4" /> New goal
+          </Button>
+        </div>
+      ) : null}
 
       {goals.length > 0 && <div className="px-5">
         <section className="rounded-3xl bg-hero p-5 text-hero-foreground shadow-card">
@@ -113,7 +130,12 @@ function Savings() {
           toast.success(editing === "new" ? "Goal created" : "Goal updated");
           setEditing(null);
         }}
-        onDelete={(id) => { f.deleteGoal(id); toast("Goal deleted"); setEditing(null); }}
+        onDelete={(id) => {
+          const snapshot = goals.find((g) => g.id === id);
+          f.deleteGoal(id);
+          setEditing(null);
+          toast("Goal deleted", snapshot ? { action: { label: "Undo", onClick: () => f.restoreGoal(snapshot) } } : undefined);
+        }}
       />
       <MoveDialog
         state={moving}
@@ -130,7 +152,7 @@ function Savings() {
           setMoving(null);
         }}
       />
-    </main>
+    </div>
   );
 }
 

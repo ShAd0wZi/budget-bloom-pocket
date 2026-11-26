@@ -1,20 +1,24 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { format, isSameDay, isValid, subDays } from "date-fns";
-import { ArrowLeftRight, Download, ReceiptText, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, ChevronUp, Download, ReceiptText, Search, SlidersHorizontal, Tag, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useFinance, haptic } from "@/lib/finance/store";
-import { CATEGORIES, sortByDateDesc, toCSV, type Expense, type TxType } from "@/lib/finance/data";
+import { CATEGORIES, getCategory, sortByDateDesc, toCSV, type CategoryId, type Expense, type TxType } from "@/lib/finance/data";
 import { Card, CategoryIcon, EmptyState, PageHeader, useMoney } from "@/components/finance/ui";
 import { cn } from "@/lib/utils";
 import { dailySpendingTotals, spendingSummary } from "@/lib/finance/spending-summary";
 import { useToday } from "@/lib/finance/use-today";
 
 export const Route = createFileRoute("/expenses")({
-  validateSearch: (search: Record<string, unknown>): { cat?: string } =>
-    typeof search["cat"] === "string" && search["cat"].trim() ? { cat: search["cat"].trim() } : {},
+  validateSearch: (search: Record<string, unknown>): { cat?: string; month?: string } => {
+    const out: { cat?: string; month?: string } = {};
+    if (typeof search["cat"] === "string" && search["cat"].trim()) out.cat = search["cat"].trim();
+    if (typeof search["month"] === "string" && /^\d{4}-\d{2}$/.test(search["month"].trim())) out.month = search["month"].trim();
+    return out;
+  },
   head: () => ({
     meta: [
       { title: "Ledgerly — Expenses" },
@@ -54,14 +58,23 @@ function Expenses() {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<string>(() => routeSearch.cat ?? "all");
   const [type, setType] = useState<"all" | TxType>("all");
-  const [monthFilter, setMonthFilter] = useState<string>("all");
+  const [monthFilter, setMonthFilter] = useState<string>(() => routeSearch.month ?? "all");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [reviewOtherOpen, setReviewOtherOpen] = useState(false);
+
+  const uncategorised = useMemo(
+    () => sortByDateDesc(f.expenses).filter((e) => e.type === "expense" && e.category === "other"),
+    [f.expenses],
+  );
 
   useEffect(() => {
     if (routeSearch.cat && CATEGORIES.some((c) => c.id === routeSearch.cat)) {
       setCat(routeSearch.cat);
     }
-  }, [routeSearch.cat]);
+    if (routeSearch.month && /^\d{4}-\d{2}$/.test(routeSearch.month)) {
+      setMonthFilter(routeSearch.month);
+    }
+  }, [routeSearch.cat, routeSearch.month]);
 
   const availableMonths = useMemo(() => {
     const keys = new Set<string>();
@@ -74,7 +87,7 @@ function Expenses() {
 
   const dailyTotals = useMemo(() => dailySpendingTotals(f.expenses, f.currency), [f.expenses, f.currency]);
   const activeFilters = Number(cat !== "all") + Number(type !== "all") + Number(monthFilter !== "all");
-  const spending = spendingSummary(f.expenses, f.currency, f.monthlyBudget, today);
+  const spending = spendingSummary(f.expenses, f.currency, f.monthlyBudget, today, f.subscriptions);
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -150,9 +163,16 @@ function Expenses() {
           </div>
         </div>
         {f.monthlyBudget > 0 && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-muted-foreground">Safe to spend today · {spending.daysLeft}d left</span>
-            <span className="font-bold tabular-nums text-primary">{spending.budgetReached ? "Budget reached" : `${money(spending.safeToday)} / day`}</span>
+          <div className="mt-3 space-y-0.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-muted-foreground">Safe to spend today · {spending.daysLeft}d left</span>
+              <span className="font-bold tabular-nums text-primary">{spending.budgetReached ? "Budget reached" : `${money(spending.safeToday)} / day`}</span>
+            </div>
+            {spending.upcomingBillsTotal > 0 && (
+              <p className="text-[11px] text-muted-foreground tabular-nums">
+                After {money(spending.upcomingBillsTotal)} in upcoming bills due this month
+              </p>
+            )}
           </div>
         )}
       </section>
@@ -204,6 +224,64 @@ function Expenses() {
             {list.length > 0 && ` · ${money(filteredSummary)}${type === "all" || type === "expense" ? " spent" : ""}`}
           </span>
           <Button variant="ghost" size="sm" onClick={clearAllFilters}>Clear filters<X /></Button>
+        </div>
+      )}
+
+      {/* review uncategorised ("Other") entries on demand */}
+      {uncategorised.length > 0 && (
+        <div className="mt-3 px-5">
+          <div className="rounded-2xl border bg-card p-3">
+            <button
+              type="button"
+              aria-expanded={reviewOtherOpen}
+              onClick={() => setReviewOtherOpen((o) => !o)}
+              className="flex w-full items-center justify-between gap-2 text-left text-xs font-semibold"
+            >
+              <span className="flex items-center gap-2">
+                <Tag className="h-3.5 w-3.5 text-primary" />
+                {uncategorised.length} uncategorised entr{uncategorised.length === 1 ? "y" : "ies"} under Other
+              </span>
+              <span className="flex items-center gap-1 text-primary">
+                {reviewOtherOpen ? "Hide" : "Review"}
+                {reviewOtherOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              </span>
+            </button>
+            {reviewOtherOpen && (
+              <div className="mt-3 space-y-2.5 border-t pt-3">
+                {uncategorised.slice(0, 8).map((e) => {
+                  const quickCats: CategoryId[] = ["food", "transport", "groceries", "bills", "subscriptions", "shopping"];
+                  return (
+                    <div key={e.id} className="space-y-1.5 rounded-xl bg-muted/40 p-2.5">
+                      <div className="flex items-baseline justify-between gap-2 text-xs">
+                        <span className="truncate font-semibold">{e.title}{e.note ? ` · ${e.note}` : ""}</span>
+                        <span className="shrink-0 font-bold tabular-nums">{money(e.amount, e.currency)}</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {quickCats.map((cid) => {
+                          const c = getCategory(cid);
+                          return (
+                            <button
+                              key={cid}
+                              type="button"
+                              onClick={() => {
+                                haptic(6);
+                                f.saveExpense({ ...e, category: cid });
+                                if (e.note.trim() || e.title.trim()) f.saveCategoryRule(e.note.trim() || e.title.trim(), cid);
+                                toast.success(`Moved “${e.title}” to ${c.label}`);
+                              }}
+                              className="rounded-lg border bg-card px-2 py-1 text-[11px] font-medium transition hover:border-primary hover:text-primary active:scale-95"
+                            >
+                              {c.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

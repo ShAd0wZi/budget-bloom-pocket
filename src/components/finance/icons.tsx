@@ -79,3 +79,15 @@ export const IconSalary = make("Salary",
 export const IconOther = make("Other",
   <rect x="4" y="4" width="16" height="16" rx="5" />,
   <><rect x="4" y="4" width="16" height="16" rx="5" /><path d="M8.5 12h0M12 12h0M15.5 12h0" strokeWidth={2.4} /></>);
+export const IconSubscriptions = make("Subscriptions",
+  <circle cx="12" cy="12" r="7" />,
+  <><path d="M17.5 8.5A6.5 6.5 0 0 0 6 9" /><path d="M6.5 15.5A6.5 6.5 0 0 0 18 15" /><path d="M6 5.5V9h3.5M18 18.5V15h-3.5" /></>);
+export const IconGift = make("Gift",
+  <rect x="4.5" y="10.5" width="15" height="9" rx="2" />,
+  <><rect x="4" y="10" width="16" height="9.5" rx="2" /><path d="M3.5 7.5h17v2.5h-17zM12 7.5v12M12 7.5c-1.8 0-3-1-3-2.2S10.2 3.5 12 6c1.8-2.5 3-.7 3 .3S13.8 7.5 12 7.5" /></>);
+export const IconRefund = make("Refund",
+  <circle cx="12" cy="12" r="6.5" />,
+  <><path d="M8 7H4.5v3.5" /><path d="M4.8 10.2A7.5 7.5 0 1 1 6 16.5" /><path d="M12 8.5v7M14 10c-.4-.6-1-.8-2-.8-1.1 0-2 .5-2 1.4s.9 1.2 2 1.4 2 .5 2 1.4-.9 1.4-2 1.4c-.9 0-1.6-.3-2-.8" /></>);
+export const IconCarryover = make("Carryover",
+  <rect x="4" y="5.5" width="16" height="13" rx="3" />,
+  <><path d="M12 4.5v15" strokeDasharray="2 2" /><path d="M5 12h13M14.5 8.5 18.5 12l-4 3.5" /></>);

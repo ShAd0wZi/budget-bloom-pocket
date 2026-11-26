@@ -18,7 +18,7 @@ export function ProfileSwitcher() {
           {profile.id === f.profileId && <Check className="text-primary" />}
         </Button>)}</div>
         <Button onClick={() => { setOpen(false); f.beginProfile(); }}><Plus /> Add profile</Button>
-        <p className="text-xs text-muted-foreground">Frontend demo — no online accounts or email verification.</p>
+        <p className="text-xs text-muted-foreground">Profiles and data stay privately on this device.</p>
       </DialogContent>
     </Dialog>
   </>;

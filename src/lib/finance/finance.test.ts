@@ -3,6 +3,10 @@ import {
   parseSmartInput,
   parseBankSMS,
   lockoutMs,
+  attemptsLeftBeforeLockout,
+  makeDemoData,
+  isCorruptedId,
+  uid,
   sortByDateDesc,
   convert,
   getCategory,
@@ -137,5 +141,30 @@ Hotline:94112462462`;
   it("returns null for non-bank messages", () => {
     expect(parseBankSMS("Hey did you buy the milk?")).toBeNull();
     expect(parseBankSMS("")).toBeNull();
+  });
+
+  it("computes attempts left before lockout accurately across cycles", () => {
+    expect(attemptsLeftBeforeLockout(1)).toBe(4);
+    expect(attemptsLeftBeforeLockout(4)).toBe(1);
+    expect(attemptsLeftBeforeLockout(5)).toBe(5);
+    expect(attemptsLeftBeforeLockout(6)).toBe(4);
+  });
+
+  it("generates realistic demo data scaled to target currency", () => {
+    const demo = makeDemoData("USD", new Date(2026, 10, 15));
+    expect(demo.expenses.length).toBeGreaterThanOrEqual(5);
+    expect(demo.subscriptions.length).toBeGreaterThanOrEqual(1);
+    expect(demo.splits.length).toBeGreaterThanOrEqual(1);
+    expect(demo.goals.length).toBeGreaterThanOrEqual(1);
+    expect(demo.monthlyBudget).toBeGreaterThan(0);
+  });
+
+  it("generates non-numeric tx_ IDs and detects scientific-notation IDs", () => {
+    const generated = uid();
+    expect(generated.startsWith("tx_")).toBe(true);
+    expect(isCorruptedId(generated)).toBe(false);
+    expect(isCorruptedId("3.38E+83")).toBe(true);
+    expect(isCorruptedId("8.32E+06")).toBe(true);
+    expect(isCorruptedId("")).toBe(true);
   });
 });

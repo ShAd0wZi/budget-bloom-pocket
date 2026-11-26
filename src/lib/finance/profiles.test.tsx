@@ -27,7 +27,10 @@ describe('local profiles', () => {
     const reopened = renderHook(() => useFinance(), { wrapper: FinanceProvider });
     await waitFor(() => expect(reopened.result.current.ready).toBe(true));
     expect(reopened.result.current.setupCompleted).toBe(true);
-    expect(reopened.result.current.pin).toBe('6789');
+    expect(reopened.result.current.pin).toBeNull();
+    expect(reopened.result.current.pinHash).toBeTruthy();
+    expect(reopened.result.current.pinHash).not.toBe('6789');
+    expect(reopened.result.current.hasPin).toBe(true);
     expect(reopened.result.current.locked).toBe(true);
   });
   it('switches profiles without sharing transactions and locks the selected profile', async () => {
@@ -41,7 +44,7 @@ describe('local profiles', () => {
     act(() => hook.result.current.switchProfile(firstId));
     expect(hook.result.current.expenses.map(e => e.title)).toEqual(['Private coffee']);
     expect(hook.result.current.locked).toBe(true);
-    act(() => expect(hook.result.current.tryPin('6789')).toBe('ok'));
+    await act(async () => expect(await hook.result.current.tryPin('6789')).toBe('ok'));
   });
   it('deletes a split without deleting its linked expense and supports editing splits', async () => {
     const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
@@ -186,8 +189,9 @@ describe('local profiles', () => {
     await act(async () => expect(await hook.result.current.tryPassword('test-only-password')).toBe('ok'));
     expect(hook.result.current.locked).toBe(false);
   });
-  it('requires a name, valid email and matching-length PIN for setup', () => {
+  it('requires a name and validates non-empty email and PIN during setup', () => {
     expect(validateSetup({ ...setup, name: '' })).toBe('Enter your name');
+    expect(validateSetup({ ...setup, email: '', pin: '' })).toBeNull();
     expect(validateSetup({ ...setup, email: 'invalid' })).toBe('Enter a valid email');
     expect(validateSetup({ ...setup, pin: '12' })).toBe('Choose a 4-digit PIN');
     expect(validateSetup(setup, ['TAYLOR@example.com'])).toBe('A profile with this email already exists');
@@ -235,7 +239,9 @@ describe('local profiles', () => {
     expect(hook.result.current.userName).toBe('Alex Cloud');
     expect(hook.result.current.email).toBe('alex@example.com');
     expect(hook.result.current.currency).toBe('EUR');
-    expect(hook.result.current.pin).toBe('9999');
+    expect(hook.result.current.pin).toBeNull();
+    expect(hook.result.current.hasPin).toBe(true);
+    await act(async () => expect(await hook.result.current.tryPin('9999')).toBe('ok'));
     expect(hook.result.current.expenses).toHaveLength(1);
     expect(hook.result.current.expenses[0]?.title).toBe('Restored Item');
     expect(hook.result.current.locked).toBe(false);
@@ -321,5 +327,64 @@ describe('local profiles', () => {
       hook.result.current.deleteGoal('g1');
     });
     expect(hook.result.current.goals).toHaveLength(0);
+    expect(hook.result.current.recentlyDeleted?.some(e => e.kind === 'goal' && e.item.id === 'g1')).toBe(true);
+
+    // Restore deleted goal
+    act(() => {
+      hook.result.current.restoreDeleted(0);
+    });
+    expect(hook.result.current.goals).toHaveLength(1);
+  });
+
+  it('requires current PIN to change or disable PIN and resets PIN with recovery password', async () => {
+    const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
+    await act(async () => hook.result.current.completeSetup({ ...setup, password: 'recovery-password-1' }));
+
+    await act(async () => {
+      const bad = await hook.result.current.changePin('0000', '1111');
+      expect(bad.ok).toBe(false);
+    });
+
+    await act(async () => {
+      const good = await hook.result.current.changePin('6789', '2468');
+      expect(good.ok).toBe(true);
+    });
+    await act(async () => expect(await hook.result.current.tryPin('2468')).toBe('ok'));
+
+    act(() => hook.result.current.lock());
+    await act(async () => {
+      const resetBad = await hook.result.current.resetPinWithPassword('wrong-pass', '1357');
+      expect(resetBad.ok).toBe(false);
+    });
+    await act(async () => {
+      const resetOk = await hook.result.current.resetPinWithPassword('recovery-password-1', '1357');
+      expect(resetOk.ok).toBe(true);
+    });
+    expect(hook.result.current.locked).toBe(false);
+    await act(async () => expect(await hook.result.current.tryPin('1357')).toBe('ok'));
+
+    await act(async () => {
+      const disabled = await hook.result.current.changePin('1357', null);
+      expect(disabled.ok).toBe(true);
+    });
+    expect(hook.result.current.hasPin).toBe(false);
+  });
+
+  it('loads demo data and restores deleted splits', async () => {
+    const hook = renderHook(() => useFinance(), { wrapper: FinanceProvider });
+    await act(async () => hook.result.current.completeSetup({ ...setup, email: '', pin: '' }));
+    expect(hook.result.current.locked).toBe(false);
+
+    act(() => hook.result.current.loadDemoData());
+    expect(hook.result.current.expenses.length).toBeGreaterThan(0);
+    expect(hook.result.current.subscriptions.length).toBeGreaterThan(0);
+    expect(hook.result.current.splits.length).toBeGreaterThan(0);
+    expect(hook.result.current.goals.length).toBeGreaterThan(0);
+
+    const split = hook.result.current.splits[0]!;
+    act(() => hook.result.current.deleteSplit(split.id));
+    expect(hook.result.current.splits.some(s => s.id === split.id)).toBe(false);
+    act(() => hook.result.current.restoreSplit(split));
+    expect(hook.result.current.splits.some(s => s.id === split.id)).toBe(true);
   });
 });

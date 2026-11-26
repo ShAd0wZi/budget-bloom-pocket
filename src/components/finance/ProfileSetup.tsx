@@ -2,7 +2,6 @@ import { useState, useRef } from 'react';
 import { ArrowLeft, ArrowRight, Check, Cloud, CloudDownload, FileJson, Loader2, ShieldCheck, Sparkles, Upload, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 import { useFinance } from '@/lib/finance/store';
-import { registerBiometric } from '@/lib/finance/biometrics';
 import { CURRENCIES } from '@/lib/finance/data';
 import { validateSetup, type ProfileSetup as SetupValues } from '@/lib/finance/profiles';
 import { Button } from '@/components/ui/button';
@@ -41,29 +40,25 @@ export function ProfileSetup() {
   };
 
   const next = () => {
-    if (step === 0) {
-      const message = validateSetup({ ...values, pin: '1234', password: '' }, f.profiles.map((p) => p.email));
-      if (message) {
-        setError(message);
-        return;
-      }
-    }
-    if (step === 1) {
-      const message = validateSetup(values);
-      if (message) {
-        setError(message);
-        return;
-      }
-      if (values.pin !== confirm) {
-        setError('PINs must match');
-        return;
-      }
+    const message = validateSetup({ ...values, pin: '', password: '' }, f.profiles.map((p) => p.email));
+    if (message) {
+      setError(message);
+      return;
     }
     setError('');
-    setStep((s) => s + 1);
+    setStep(1);
   };
 
   const finish = async () => {
+    const message = validateSetup(values, f.profiles.map((p) => p.email));
+    if (message) {
+      setError(message);
+      return;
+    }
+    if (values.pin && values.pin !== confirm) {
+      setError('PINs must match');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -144,7 +139,7 @@ export function ProfileSetup() {
             type="button"
             className={cn(
               'flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 transition-all',
-              mode === 'create' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+              mode === 'create' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
             )}
             onClick={() => {
               setMode('create');
@@ -157,7 +152,7 @@ export function ProfileSetup() {
             type="button"
             className={cn(
               'flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 transition-all',
-              mode === 'restore' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+              mode === 'restore' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
             )}
             onClick={() => {
               setMode('restore');
@@ -183,7 +178,7 @@ export function ProfileSetup() {
               type="button"
               className={cn(
                 'flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 transition-all',
-                restoreTab === 'cloud' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
+                restoreTab === 'cloud' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
               )}
               onClick={() => {
                 setRestoreTab('cloud');
@@ -196,7 +191,7 @@ export function ProfileSetup() {
               type="button"
               className={cn(
                 'flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 transition-all',
-                restoreTab === 'file' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
+                restoreTab === 'file' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
               )}
               onClick={() => {
                 setRestoreTab('file');
@@ -284,8 +279,8 @@ export function ProfileSetup() {
         </div>
       ) : (
         <>
-          <div className="mb-8 mt-6 flex items-center gap-2" aria-label={`Setup step ${step + 1} of 3`}>
-            {['You', 'Protection', 'Preferences'].map((label, index) => (
+          <div className="mb-8 mt-6 flex items-center gap-2" aria-label={`Setup step ${step + 1} of 2`}>
+            {['Basics', 'Finish'].map((label, index) => (
               <div key={label} className="flex flex-1 flex-col gap-2">
                 <span className={index <= step ? 'h-1 rounded-full bg-primary' : 'h-1 rounded-full bg-muted'} />
                 <span className="text-xs font-semibold text-muted-foreground">{label}</span>
@@ -297,16 +292,12 @@ export function ProfileSetup() {
               ? f.creatingProfile
                 ? 'Add a profile'
                 : 'Your money. Your space.'
-              : step === 1
-              ? 'Protect your space'
               : 'Make it yours'}
           </h1>
           <p className="mb-6 mt-2 text-sm text-muted-foreground">
             {step === 0
-              ? 'Let’s start with you.'
-              : step === 1
-              ? 'Local demo protection, not an online account.'
-              : 'A few finishing touches before you begin.'}
+              ? 'Just your name and currency to get started.'
+              : 'Pick your look and optionally add a quick PIN lock.'}
           </p>
           <div className="space-y-5">
             {step === 0 && (
@@ -320,17 +311,6 @@ export function ProfileSetup() {
                     value={values.name}
                     maxLength={60}
                     onChange={(e) => update({ name: e.target.value })}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="setup-email">Email</Label>
-                  <Input
-                    id="setup-email"
-                    type="email"
-                    autoComplete="email"
-                    placeholder="you@example.com"
-                    value={values.email}
-                    onChange={(e) => update({ email: e.target.value })}
                   />
                 </div>
                 <div className="space-y-2">
@@ -348,72 +328,22 @@ export function ProfileSetup() {
                     </SelectContent>
                   </Select>
                 </div>
+                <div className="flex items-center justify-between gap-3 rounded-2xl border bg-card p-4">
+                  <div className="min-w-0">
+                    <Label htmlFor="setup-demo" className="text-sm font-semibold">Start with sample data</Label>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Try Ledgerly with realistic example expenses, budgets &amp; a savings goal
+                    </p>
+                  </div>
+                  <Switch
+                    id="setup-demo"
+                    checked={values.demoData}
+                    onCheckedChange={(demoData) => update({ demoData })}
+                  />
+                </div>
               </>
             )}
             {step === 1 && (
-              <>
-                <div className="space-y-2">
-                  <Label htmlFor="setup-pin">4-digit PIN</Label>
-                  <Input
-                    id="setup-pin"
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={4}
-                    autoComplete="new-password"
-                    value={values.pin}
-                    onChange={(e) => update({ pin: e.target.value.replace(/\D/g, '') })}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="setup-confirm">Confirm PIN</Label>
-                  <Input
-                    id="setup-confirm"
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={4}
-                    autoComplete="new-password"
-                    value={confirm}
-                    onChange={(e) => {
-                      setConfirm(e.target.value.replace(/\D/g, ''));
-                      setError('');
-                    }}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="setup-password">Password (optional)</Label>
-                  <Input
-                    id="setup-password"
-                    type="password"
-                    autoComplete="new-password"
-                    placeholder="At least 8 characters"
-                    value={values.password}
-                    onChange={(e) => update({ password: e.target.value })}
-                  />
-                </div>
-                <div className="flex items-center justify-between gap-3">
-                  <Label htmlFor="setup-bio">Biometric unlock</Label>
-                  <Switch
-                    id="setup-bio"
-                    checked={values.biometric}
-                    onCheckedChange={async (biometric) => {
-                      if (biometric) {
-                        try {
-                          await registerBiometric(values.name, values.email);
-                          update({ biometric: true });
-                          toast.success('Biometrics enrolled');
-                        } catch (err: unknown) {
-                          toast.error(err instanceof Error ? err.message : 'Failed to enroll biometrics');
-                          update({ biometric: false });
-                        }
-                      } else {
-                        update({ biometric: false });
-                      }
-                    }}
-                  />
-                </div>
-              </>
-            )}
-            {step === 2 && (
               <>
                 <div className="space-y-2">
                   <Label>Appearance</Label>
@@ -434,22 +364,44 @@ export function ProfileSetup() {
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="setup-sheet">Sheet name (optional)</Label>
+                  <Label htmlFor="setup-pin">4-digit PIN (optional)</Label>
                   <Input
-                    id="setup-sheet"
-                    placeholder="My monthly expenses"
-                    value={values.sheetName}
-                    onChange={(e) => update({ sheetName: e.target.value })}
+                    id="setup-pin"
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    autoComplete="new-password"
+                    placeholder="Leave blank to skip"
+                    value={values.pin}
+                    onChange={(e) => {
+                      const nextPin = e.target.value.replace(/\D/g, '');
+                      update({ pin: nextPin });
+                      if (!nextPin) setConfirm('');
+                    }}
                   />
-                  <p className="text-xs text-muted-foreground">
-                    Just a label for your records — all data stays on this device.
-                  </p>
                 </div>
+                {values.pin.length > 0 && (
+                  <div className="space-y-2">
+                    <Label htmlFor="setup-confirm">Confirm PIN</Label>
+                    <Input
+                      id="setup-confirm"
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={4}
+                      autoComplete="new-password"
+                      placeholder="Re-enter 4-digit PIN"
+                      value={confirm}
+                      onChange={(e) => {
+                        setConfirm(e.target.value.replace(/\D/g, ''));
+                        setError('');
+                      }}
+                    />
+                  </div>
+                )}
                 <div className="border-y py-4">
                   <p className="font-semibold">{values.name}</p>
-                  <p className="break-all text-sm text-muted-foreground">{values.email}</p>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    {values.currency} · Clean slate · PIN enabled
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {values.currency} · {values.demoData ? 'Sample data' : 'Clean slate'} · {values.pin ? 'PIN enabled' : 'No PIN (add anytime in Settings)'}
                   </p>
                 </div>
               </>
@@ -465,19 +417,19 @@ export function ProfileSetup() {
                 disabled={busy}
                 onClick={() => {
                   setError('');
-                  setStep((s) => s - 1);
+                  setStep(0);
                 }}
               >
                 <ArrowLeft />
               </Button>
             )}
-            <Button className="h-11 flex-1" disabled={busy} onClick={step < 2 ? next : finish}>
-              {busy ? <Loader2 className="animate-spin" /> : step === 2 ? <Check /> : <ArrowRight />}
-              {step === 2 ? 'Open Ledgerly' : 'Continue'}
+            <Button className="h-11 flex-1" disabled={busy} onClick={step === 0 ? next : finish}>
+              {busy ? <Loader2 className="animate-spin" /> : step === 1 ? <Check /> : <ArrowRight />}
+              {step === 1 ? 'Open Ledgerly' : 'Continue'}
             </Button>
           </div>
           <p className="mt-6 flex items-center justify-center gap-2 text-xs text-muted-foreground">
-            <ShieldCheck className="h-4 w-4" /> Profiles and data stay on this device
+            <ShieldCheck className="h-4 w-4" /> Profiles and data stay on this device. Connect Google Sheets anytime in Settings.
           </p>
         </>
       )}

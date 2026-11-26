@@ -230,18 +230,16 @@ export function BankSmsDetector() {
 
   return (
     <>
-      <details className="border-t pt-3">
-        <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">Import a bank message</summary>
-        <div className="mt-3">
-          <button
-            onClick={handleManualTrigger}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-border py-2.5 text-xs font-semibold text-muted-foreground transition hover:border-primary/40 hover:bg-muted/50 hover:text-foreground active:scale-98"
-          >
-            <MessageSquare className="h-3.5 w-3.5 text-primary" />
-            Paste bank SMS or ATM slip to auto-log
-          </button>
-        </div>
-      </details>
+      <div className="border-t pt-3">
+        <button
+          type="button"
+          onClick={handleManualTrigger}
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-border py-2.5 text-xs font-semibold text-muted-foreground transition hover:border-primary/40 hover:bg-muted/50 hover:text-foreground active:scale-98"
+        >
+          <MessageSquare className="h-4 w-4 text-primary" />
+          Paste bank SMS or receipt to auto-log
+        </button>
+      </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-[92vw] rounded-3xl sm:max-w-md">

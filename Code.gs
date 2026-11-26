@@ -52,11 +52,15 @@ var DEFAULT_CATEGORIES = [
   { id: "transport", user_id: "system", name: "Transport", icon: "Car", color: "#3B82F6" },
   { id: "shopping", user_id: "system", name: "Shopping", icon: "ShoppingBag", color: "#EC4899" },
   { id: "bills", user_id: "system", name: "Bills", icon: "Receipt", color: "#EF4444" },
+  { id: "subscriptions", user_id: "system", name: "Subscriptions", icon: "RepeatIcon", color: "#8B5CF6" },
   { id: "entertainment", user_id: "system", name: "Fun", icon: "Film", color: "#8B5CF6" },
   { id: "health", user_id: "system", name: "Health", icon: "HeartPulse", color: "#14B8A6" },
   { id: "travel", user_id: "system", name: "Travel", icon: "Plane", color: "#06B6D4" },
   { id: "education", user_id: "system", name: "Education", icon: "GraduationCap", color: "#6366F1" },
   { id: "salary", user_id: "system", name: "Salary", icon: "Briefcase", color: "#22C55E" },
+  { id: "gift", user_id: "system", name: "Gift & Family", icon: "GiftIcon", color: "#EC4899" },
+  { id: "refund", user_id: "system", name: "Refund", icon: "RefundIcon", color: "#06B6D4" },
+  { id: "carryover", user_id: "system", name: "Carry-over", icon: "CarryoverIcon", color: "#84CC16" },
   { id: "other", user_id: "system", name: "Other", icon: "CircleEllipsis", color: "#64748B" }
 ];
 
@@ -606,7 +610,7 @@ function addExpense(data) {
     sheet = ss.getSheetByName(SHEETS.EXPENSES);
   }
 
-  var id = data.id || Utilities.getUuid();
+  var id = data.id || ("tx_" + Utilities.getUuid().replace(/-/g, "").substring(0, 8));
   var userId = data.user_id || data.userId || "default_user";
 
   // Check if expense with this ID already exists -> update it
@@ -817,7 +821,7 @@ function saveSingleBudget(sheet, data) {
   var category = String(data.category);
   var limitAmount = Number(data.limit_amount !== undefined ? data.limit_amount : data.limit) || 0;
   var currency = data.currency || "USD";
-  var id = data.id || Utilities.getUuid();
+  var id = data.id || ("tx_" + Utilities.getUuid().replace(/-/g, "").substring(0, 8));
 
   for (var i = 1; i < rows.length; i++) {
     var rowMonth = rows[i][monthIndex];
@@ -853,7 +857,7 @@ function saveRecurring(data) {
     sheet = ss.getSheetByName(SHEETS.RECURRING);
   }
 
-  var id = data.id || Utilities.getUuid();
+  var id = data.id || ("tx_" + Utilities.getUuid().replace(/-/g, "").substring(0, 8));
   var userId = data.user_id || data.userId || "default_user";
   var name = data.name || "Subscription";
   var amount = Number(data.amount) || 0;
@@ -896,7 +900,7 @@ function saveSplit(data) {
     sheet = ss.getSheetByName(SHEETS.SPLITS);
   }
 
-  var id = data.id || Utilities.getUuid();
+  var id = data.id || ("tx_" + Utilities.getUuid().replace(/-/g, "").substring(0, 8));
   var expenseId = data.expense_id || data.expenseId || "";
   var payerId = data.payer_id || data.payerId || data.user_id || data.userId || "default_user";
   var participantName = data.participant_name || data.participantName || data.person || "";
@@ -957,7 +961,7 @@ function saveGoal(data) {
     sheet = ss.getSheetByName(SHEETS.GOALS);
   }
 
-  var id = data.id || Utilities.getUuid();
+  var id = data.id || ("tx_" + Utilities.getUuid().replace(/-/g, "").substring(0, 8));
   var userId = data.user_id || data.userId || "default_user";
   var name = data.name || "Goal";
   var emoji = data.emoji || "🎯";
@@ -1129,7 +1133,7 @@ function migrateOldExpenses() {
 
   for (var i = 1; i < oldData.length; i++) {
     var r = oldData[i];
-    var id = (idIdx !== -1 && r[idIdx]) ? String(r[idIdx]) : Utilities.getUuid();
+    var id = (idIdx !== -1 && r[idIdx]) ? String(r[idIdx]) : ("tx_" + Utilities.getUuid().replace(/-/g, "").substring(0, 8));
     var userId = "default_user";
     var dateVal = (dateIdx !== -1 && r[dateIdx]) ? r[dateIdx] : new Date();
     var date = (dateVal instanceof Date)

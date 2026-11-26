@@ -3,13 +3,17 @@ import { format, isValid } from 'date-fns';
 import { toast } from 'sonner';
 import { calculateSmartBudget, type SmartBudgetResult } from './smartBudget';
 import {
-  makeSeed, uid, advanceDue, lockoutMs, MAX_ATTEMPTS, convert, fmt, getCategory, monthKey,
-  type Expense, type Subscription, type Split, type Goal, type TxType,
+  makeSeed, makeDemoData, uid, isCorruptedId, advanceDue, lockoutMs, MAX_ATTEMPTS, convert, fmt, getCategory, monthKey,
+  type CategoryId, type Expense, type Subscription, type Split, type Goal, type TxType,
 } from './data';
+import { findDuplicateGroups, isMeaningfulRuleKey, normalizeRuleKey } from './analytics';
 import { syncNativeWidget } from './widget';
 import { createWidgetData } from './widget-data';
 import { useToday } from './use-today';
-import { createCredential, passwordDigest, validateSetup, removeSplit, type ProfileSetup } from './profiles';
+import {
+  createCredential, createPinCredential, parseRemotePinHash, passwordDigest,
+  removeSplit, validateSetup, verifyPinCredential, type ProfileSetup,
+} from './profiles';
 import {
   fetchAllBackendData,
   saveExpenseBackend,
@@ -33,20 +37,40 @@ export type DeletedIds = {
   splits: string[];
   goals: string[];
 };
+export type DeletedEntry =
+  | { kind: 'expense'; deletedAt: string; item: Expense }
+  | { kind: 'subscription'; deletedAt: string; item: Subscription }
+  | { kind: 'split'; deletedAt: string; item: Split }
+  | { kind: 'goal'; deletedAt: string; item: Goal };
 export type Persisted = {
   profileId: string; setupCompleted: boolean; passwordHash: string; passwordSalt: string;
-  userName: string; email: string; currency: string; theme: Theme; pin: string | null;
-  biometric: boolean; budgetAlerts: boolean; lowBalance: number; glancePill: boolean; sheetConnected: boolean; sheetName: string;
+  userName: string; email: string; currency: string; theme: Theme;
+  pin: string | null; pinHash: string; pinSalt: string;
+  biometric: boolean; budgetAlerts: boolean; lowBalance: number; glancePill: boolean;
+  hapticsEnabled: boolean; reduceMotion: boolean;
+  dismissedTips: string[];
+  sheetConnected: boolean; sheetName: string;
   backendUrl: string; lastSync: string | null; monthlyBudget: number; autoBudget: boolean; budgetSpendingRatio: number;
   budgets: Record<string, Record<string, number>>; expenses: Expense[];
   subscriptions: Subscription[]; splits: Split[]; goals: Goal[];
   deletedIds?: DeletedIds | undefined;
+  recentlyDeleted?: DeletedEntry[] | undefined;
+  lastCategory?: CategoryId | undefined;
+  lastPaymentMethod?: string | undefined;
+  categoryRules?: Record<string, CategoryId> | undefined;
   failedAttempts: number; lockedUntil: number;
 };
 const KEY = 'ledgerly-v1';
 const PROFILES_KEY = 'ledgerly-profiles-v2';
+const STORAGE_LIMIT_BYTES = 4_500_000;
+let hapticsEnabledRef = true;
 
 const emptyDeleted = (): DeletedIds => ({ expenses: [], subscriptions: [], splits: [], goals: [] });
+
+function pushDeleted(list: DeletedEntry[] | undefined, entry: DeletedEntry): DeletedEntry[] {
+  const prev = Array.isArray(list) ? list : [];
+  return [entry, ...prev].slice(0, 25);
+}
 
 function normalizeDeleted(d?: Partial<DeletedIds>): DeletedIds {
   return {
@@ -66,10 +90,13 @@ function defaults(): Persisted {
   const initialBackendUrl = (envUrl || '').trim();
   return {
     profileId: uid(), setupCompleted: false, passwordHash: '', passwordSalt: '', userName: 'User',
-    email: 'user@example.com', currency: 'USD', theme: 'dark', pin: '1234', biometric: false,
-    budgetAlerts: true, lowBalance: 0, glancePill: true, sheetConnected: Boolean(initialBackendUrl), sheetName: initialBackendUrl ? 'Google Sheets · Code.gs' : '',
+    email: '', currency: 'USD', theme: 'dark', pin: null, pinHash: '', pinSalt: '', biometric: false,
+    budgetAlerts: true, lowBalance: 0, glancePill: true, hapticsEnabled: true, reduceMotion: false,
+    dismissedTips: [],
+    sheetConnected: Boolean(initialBackendUrl), sheetName: initialBackendUrl ? 'Google Sheets · Code.gs' : '',
     backendUrl: initialBackendUrl, lastSync: null,
-    monthlyBudget: 3000, autoBudget: true, budgetSpendingRatio: 0.75, budgets: {}, ...makeSeed(), deletedIds: emptyDeleted(),
+    monthlyBudget: 3000, autoBudget: true, budgetSpendingRatio: 0.75, budgets: {}, ...makeSeed(),
+    deletedIds: emptyDeleted(), recentlyDeleted: [], categoryRules: {},
     failedAttempts: 0, lockedUntil: 0,
   };
 }
@@ -127,12 +154,32 @@ function useFinanceState() {
   const [locked, setLocked] = useState(true);
   const [creatingProfile, setCreatingProfile] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
-  const [formOpen, setFormOpen] = useState<{ open: boolean; expense?: Expense | undefined; initialType?: TxType | undefined }>({ open: false });
+  const [formOpen, setFormOpen] = useState<{ open: boolean; expense?: Expense | undefined; initialType?: TxType | undefined; initialCategory?: CategoryId | undefined }>({ open: false });
   const [syncing, setSyncing] = useState(false);
   const syncingRef = useRef(false);
   const [online, setOnline] = useState(true);
+  const [storageBytes, setStorageBytes] = useState(0);
   const today = useToday();
   const todayKey = format(today, 'yyyy-MM-dd');
+  const [selectedMonth, setSelectedMonth] = useState<Date>(() => new Date());
+  const prevTodayMonthRef = useRef(format(today, 'yyyy-MM'));
+
+  useEffect(() => {
+    const nextMonthKey = format(today, 'yyyy-MM');
+    if (nextMonthKey !== prevTodayMonthRef.current) {
+      const previousKey = prevTodayMonthRef.current;
+      prevTodayMonthRef.current = nextMonthKey;
+      setSelectedMonth((m) => (format(m, 'yyyy-MM') === previousKey ? today : m));
+    }
+  }, [today]);
+
+  const shiftSelectedMonth = (delta: number) => {
+    setSelectedMonth((m) => {
+      const next = new Date(m.getFullYear(), m.getMonth() + delta, 1);
+      const maxMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+      return next > maxMonth ? maxMonth : next;
+    });
+  };
 
   const getBackendUrl = (override?: string) => {
     const envUrl = typeof import.meta !== 'undefined' && import.meta.env ? (import.meta.env['VITE_APPS_SCRIPT_URL'] as string | undefined) : undefined;
@@ -157,10 +204,20 @@ function useFinanceState() {
             ...profile,
             goals: loadedGoals || [],
             deletedIds: normalizeDeleted(profile.deletedIds),
+            recentlyDeleted: Array.isArray(profile.recentlyDeleted) ? profile.recentlyDeleted : [],
+            dismissedTips: Array.isArray(profile.dismissedTips) ? profile.dismissedTips : [],
           };
         });
         const active = list.find(profile => profile.profileId === saved.activeId) ?? list[0];
-        if (active) { setS(active); stateRef.current = active; setProfiles(list); profilesRef.current = list; }
+        if (active) {
+          setS(active);
+          stateRef.current = active;
+          setProfiles(list);
+          profilesRef.current = list;
+          const hasLock = Boolean(active.pinHash || active.pin || active.passwordHash);
+          setLocked(hasLock);
+        }
+        setStorageBytes(raw.length * 2);
       } else {
         const legacy = localStorage.getItem(KEY);
         if (legacy) {
@@ -180,8 +237,14 @@ function useFinanceState() {
     if (!ready || !s.setupCompleted) return;
     const others = profilesRef.current.filter(profile => profile.profileId !== s.profileId);
     const list = [...others, s]; profilesRef.current = list; setProfiles(list);
-    try { localStorage.setItem(PROFILES_KEY, JSON.stringify({ activeId: s.profileId, profiles: list })); localStorage.removeItem(KEY); }
-    catch { toast.error('Storage full — try removing some receipts'); }
+    try {
+      const serialized = JSON.stringify({ activeId: s.profileId, profiles: list });
+      localStorage.setItem(PROFILES_KEY, serialized);
+      localStorage.removeItem(KEY);
+      setStorageBytes(serialized.length * 2);
+    } catch {
+      toast.error('Device storage is full — export a JSON backup or remove old receipt photos.');
+    }
   }, [s, ready]);
 
   useEffect(() => {
@@ -190,6 +253,15 @@ function useFinanceState() {
     const apply = () => document.documentElement.classList.toggle('dark', s.theme === 'dark' || (s.theme === 'system' && mq.matches));
     apply(); mq.addEventListener('change', apply); return () => mq.removeEventListener('change', apply);
   }, [s.theme, ready]);
+
+  useEffect(() => {
+    hapticsEnabledRef = s.hapticsEnabled ?? true;
+  }, [s.hapticsEnabled]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.classList.toggle('reduce-motion', Boolean(s.reduceMotion));
+  }, [s.reduceMotion]);
 
   // Sync snapshot to native Android Home Screen Widget (updates on data change, resume, and midnight day change)
   useEffect(() => {
@@ -230,10 +302,18 @@ function useFinanceState() {
 
   const actions = {
     set, unlock, lock: () => { setLocked(true); setDetailId(null); setFormOpen({ open: false }); },
-    tryPin: (pin: string): 'ok' | 'wrong' | 'locked' => {
+    tryPin: async (pin: string): Promise<'ok' | 'wrong' | 'locked'> => {
       const cur = stateRef.current;
       if (Date.now() < cur.lockedUntil) return 'locked';
-      if (pin === cur.pin) { unlock(); return 'ok'; }
+      const valid = await verifyPinCredential(pin, cur.pinHash, cur.pinSalt, cur.pin);
+      if (valid) {
+        if (!cur.pinHash && cur.pin) {
+          const hashed = await createPinCredential(pin);
+          set({ pin: null, pinHash: hashed.pinHash, pinSalt: hashed.pinSalt });
+        }
+        unlock();
+        return 'ok';
+      }
       return recordFailure();
     },
     tryPassword: async (password: string): Promise<'ok' | 'wrong' | 'locked'> => {
@@ -242,21 +322,110 @@ function useFinanceState() {
       if (cur.passwordHash && await passwordDigest(password, cur.passwordSalt) === cur.passwordHash) { unlock(); return 'ok'; }
       return recordFailure();
     },
+    changePin: async (currentSecret: string, newPin: string | null): Promise<{ ok: boolean; error?: string }> => {
+      const cur = stateRef.current;
+      const hasCurrentPin = Boolean(cur.pinHash || cur.pin);
+      if (hasCurrentPin) {
+        const pinMatches = await verifyPinCredential(currentSecret, cur.pinHash, cur.pinSalt, cur.pin);
+        const passMatches = Boolean(cur.passwordHash && await passwordDigest(currentSecret, cur.passwordSalt) === cur.passwordHash);
+        if (!pinMatches && !passMatches) {
+          return { ok: false, error: 'Current PIN or password is incorrect' };
+        }
+      }
+      if (newPin !== null && !/^\d{4}$/.test(newPin)) {
+        return { ok: false, error: 'Choose a 4-digit PIN' };
+      }
+      const cred = await createPinCredential(newPin);
+      setS(p => ({
+        ...p,
+        pin: null,
+        pinHash: cred.pinHash,
+        pinSalt: cred.pinSalt,
+        ...(newPin === null ? { biometric: false } : {}),
+      }));
+      const url = getBackendUrl();
+      if (url && typeof navigator !== 'undefined' && navigator.onLine) {
+        syncUserBackend(url, {
+          user_id: cur.profileId,
+          pin: cred.pinHash ? `${cred.pinSalt}:${cred.pinHash}` : '',
+          ...(newPin === null ? { biometric: false } : {}),
+        }).catch(err => console.warn('Backend changePin error:', err));
+      }
+      return { ok: true };
+    },
+    setRecoveryPassword: async (currentSecret: string, newPassword: string): Promise<{ ok: boolean; error?: string }> => {
+      const cur = stateRef.current;
+      const hasAnyLock = Boolean(cur.pinHash || cur.pin || cur.passwordHash);
+      if (hasAnyLock) {
+        const pinMatches = await verifyPinCredential(currentSecret, cur.pinHash, cur.pinSalt, cur.pin);
+        const passMatches = Boolean(cur.passwordHash && await passwordDigest(currentSecret, cur.passwordSalt) === cur.passwordHash);
+        if (!pinMatches && !passMatches) {
+          return { ok: false, error: 'Current PIN or password is incorrect' };
+        }
+      }
+      if (newPassword && newPassword.length < 8) {
+        return { ok: false, error: 'Use at least 8 characters for the password' };
+      }
+      const cred = await createCredential(newPassword);
+      setS(p => ({ ...p, ...cred }));
+      return { ok: true };
+    },
+    resetPinWithPassword: async (password: string, newPin: string): Promise<{ ok: boolean; error?: string }> => {
+      const cur = stateRef.current;
+      if (!cur.passwordHash || await passwordDigest(password, cur.passwordSalt) !== cur.passwordHash) {
+        return { ok: false, error: 'Incorrect password' };
+      }
+      if (!/^\d{4}$/.test(newPin)) {
+        return { ok: false, error: 'Choose a 4-digit PIN' };
+      }
+      const cred = await createPinCredential(newPin);
+      setS(p => ({
+        ...p,
+        pin: null,
+        pinHash: cred.pinHash,
+        pinSalt: cred.pinSalt,
+        failedAttempts: 0,
+        lockedUntil: 0,
+      }));
+      setLocked(false);
+      const url = getBackendUrl();
+      if (url && typeof navigator !== 'undefined' && navigator.onLine) {
+        syncUserBackend(url, {
+          user_id: cur.profileId,
+          pin: `${cred.pinSalt}:${cred.pinHash}`,
+        }).catch(err => console.warn('Backend resetPin error:', err));
+      }
+      return { ok: true };
+    },
     beginProfile: () => setCreatingProfile(true), cancelProfile: () => setCreatingProfile(false),
     completeSetup: async (input: ProfileSetup) => {
       const cur = stateRef.current;
       const error = validateSetup(input, profilesRef.current.filter(p => creatingProfile || p.profileId !== cur.profileId).map(p => p.email));
       if (error) throw new Error(error);
       const credential = await createCredential(input.password);
+      const pinCred = await createPinCredential(input.pin || null);
+      const initialData = input.demoData
+        ? makeDemoData(input.currency)
+        : { ...makeSeed(), budgets: {} as Record<string, Record<string, number>>, monthlyBudget: 0 };
       const next: Persisted = {
         ...(creatingProfile ? defaults() : cur),
         ...credential,
-        userName: input.name.trim(), email: input.email.trim().toLowerCase(), currency: input.currency,
-        theme: input.theme, pin: input.pin, biometric: input.biometric, setupCompleted: true,
-        sheetName: input.sheetName.trim(), sheetConnected: Boolean(input.sheetName.trim() || cur.backendUrl),
-        ...(input.demoData ? makeSeed() : { expenses: [], subscriptions: [], splits: [], goals: [], budgets: {} }),
+        pin: null,
+        pinHash: pinCred.pinHash,
+        pinSalt: pinCred.pinSalt,
+        userName: input.name.trim(),
+        email: input.email.trim().toLowerCase(),
+        currency: input.currency,
+        theme: input.theme,
+        biometric: input.biometric,
+        setupCompleted: true,
+        sheetName: input.sheetName.trim(),
+        sheetConnected: Boolean(input.sheetName.trim() || cur.backendUrl),
+        ...initialData,
         deletedIds: emptyDeleted(),
-        failedAttempts: 0, lockedUntil: 0,
+        recentlyDeleted: [],
+        failedAttempts: 0,
+        lockedUntil: 0,
       };
       setS(next); stateRef.current = next; setCreatingProfile(false); setLocked(false); setDetailId(null); setFormOpen({ open: false });
     },
@@ -266,18 +435,23 @@ function useFinanceState() {
       const target = profilesRef.current.find(p => p.profileId === id);
       if (!target) return;
       profilesRef.current = [...profilesRef.current.filter(p => p.profileId !== cur.profileId), cur];
-      setS(target); stateRef.current = target; setLocked(true); setCreatingProfile(false); setDetailId(null); setFormOpen({ open: false });
+      setS(target); stateRef.current = target;
+      setLocked(Boolean(target.pinHash || target.pin || target.passwordHash));
+      setCreatingProfile(false); setDetailId(null); setFormOpen({ open: false });
     },
     openDetail: (expense: Expense) => setDetailId(expense.id), closeDetail: () => setDetailId(null),
-    openForm: (expense?: Expense, initialType?: TxType) => { setDetailId(null); setFormOpen({ open: true, expense, initialType }); },
+    openForm: (expense?: Expense, initialType?: TxType, initialCategory?: CategoryId) => {
+      setDetailId(null);
+      setFormOpen({ open: true, expense, initialType, initialCategory });
+    },
     closeForm: () => setFormOpen({ open: false }),
-    saveExpense: (x: Omit<Expense, 'id' | 'synced'> & { id?: string | undefined }) => {
+    saveExpense: (x: Omit<Expense, 'id' | 'synced'> & { id?: string | undefined }): Expense => {
       const prev = stateRef.current;
       const id = x.id || uid();
       const expense: Expense = { ...x, id, synced: false };
       const isUpdate = Boolean(x.id && prev.expenses.some(e => e.id === x.id));
       const oldTx = isUpdate ? prev.expenses.find(e => e.id === x.id) : undefined;
-      const isIncome = x.type === 'income' || oldTx?.type === 'income';
+      const isIncome = (x.type === 'income' && x.category !== 'carryover') || (oldTx?.type === 'income' && oldTx.category !== 'carryover');
       const nextExpensesPreview = isUpdate ? prev.expenses.map(e => e.id === x.id ? expense : e) : [expense, ...prev.expenses];
 
       checkAndNotifyBudgetAlerts(prev, nextExpensesPreview, expense, isUpdate);
@@ -296,6 +470,8 @@ function useFinanceState() {
           ...p,
           expenses: nextExpenses,
           monthlyBudget: nextBudget,
+          lastCategory: x.type === 'transfer' ? p.lastCategory : x.category,
+          lastPaymentMethod: x.paymentMethod,
           deletedIds: { ...curDel, expenses: curDel.expenses.filter(d => d !== id) },
         };
       });
@@ -310,11 +486,14 @@ function useFinanceState() {
           })
           .catch(err => console.warn('Backend saveExpense error:', err));
       }
+      return expense;
     },
     deleteExpense: (id: string) => {
       const prev = stateRef.current;
-      const isIncome = prev.expenses.find(e => e.id === id)?.type === 'income';
+      const target = prev.expenses.find(e => e.id === id);
+      const isIncome = target?.type === 'income';
       setS(p => {
+        const removed = p.expenses.find(e => e.id === id);
         const nextExpenses = p.expenses.filter(e => e.id !== id);
         let nextBudget = p.monthlyBudget;
         if (p.autoBudget && isIncome) {
@@ -330,6 +509,7 @@ function useFinanceState() {
           monthlyBudget: nextBudget,
           splits: p.splits.map(sp => sp.expenseId === id ? { ...sp, expenseId: undefined } : sp),
           deletedIds: { ...curDel, expenses: addUnique(curDel.expenses, id) },
+          recentlyDeleted: removed ? pushDeleted(p.recentlyDeleted, { kind: 'expense', deletedAt: new Date().toISOString(), item: removed }) : p.recentlyDeleted,
         };
       });
       const url = getBackendUrl();
@@ -362,6 +542,7 @@ function useFinanceState() {
           expenses: nextExpenses,
           monthlyBudget: nextBudget,
           deletedIds: { ...curDel, expenses: curDel.expenses.filter(d => d !== x.id) },
+          recentlyDeleted: (p.recentlyDeleted ?? []).filter(entry => !(entry.kind === 'expense' && entry.item.id === x.id)),
         };
       });
       const url = getBackendUrl();
@@ -396,11 +577,13 @@ function useFinanceState() {
     deleteSub: (id: string) => {
       const prev = stateRef.current;
       setS(p => {
+        const removed = p.subscriptions.find(v => v.id === id);
         const curDel = normalizeDeleted(p.deletedIds);
         return {
           ...p,
           subscriptions: p.subscriptions.filter(v => v.id !== id),
           deletedIds: { ...curDel, subscriptions: addUnique(curDel.subscriptions, id) },
+          recentlyDeleted: removed ? pushDeleted(p.recentlyDeleted, { kind: 'subscription', deletedAt: new Date().toISOString(), item: removed }) : p.recentlyDeleted,
         };
       });
       const url = getBackendUrl();
@@ -423,6 +606,7 @@ function useFinanceState() {
           ...p,
           subscriptions: p.subscriptions.some(v => v.id === sub.id) ? p.subscriptions : [...p.subscriptions, sub],
           deletedIds: { ...curDel, subscriptions: curDel.subscriptions.filter(d => d !== sub.id) },
+          recentlyDeleted: (p.recentlyDeleted ?? []).filter(entry => !(entry.kind === 'subscription' && entry.item.id === sub.id)),
         };
       });
       const url = getBackendUrl();
@@ -529,11 +713,13 @@ function useFinanceState() {
     deleteSplit: (id: string) => {
       const prev = stateRef.current;
       setS(p => {
+        const removed = p.splits.find(v => v.id === id);
         const curDel = normalizeDeleted(p.deletedIds);
         return {
           ...p,
           splits: removeSplit(p.splits, id),
           deletedIds: { ...curDel, splits: addUnique(curDel.splits, id) },
+          recentlyDeleted: removed ? pushDeleted(p.recentlyDeleted, { kind: 'split', deletedAt: new Date().toISOString(), item: removed }) : p.recentlyDeleted,
         };
       });
       const url = getBackendUrl();
@@ -546,6 +732,22 @@ function useFinanceState() {
             });
           })
           .catch(err => console.warn('Backend deleteSplit error:', err));
+      }
+    },
+    restoreSplit: (split: Split) => {
+      const prev = stateRef.current;
+      setS(p => {
+        const curDel = normalizeDeleted(p.deletedIds);
+        return {
+          ...p,
+          splits: p.splits.some(v => v.id === split.id) ? p.splits : [split, ...p.splits],
+          deletedIds: { ...curDel, splits: curDel.splits.filter(d => d !== split.id) },
+          recentlyDeleted: (p.recentlyDeleted ?? []).filter(entry => !(entry.kind === 'split' && entry.item.id === split.id)),
+        };
+      });
+      const url = getBackendUrl();
+      if (url && typeof navigator !== 'undefined' && navigator.onLine) {
+        saveSplitBackend(url, split, prev.profileId).catch(err => console.warn('Backend restoreSplit error:', err));
       }
     },
     saveGoal: (x: Goal) => {
@@ -564,11 +766,13 @@ function useFinanceState() {
     deleteGoal: (id: string) => {
       const prev = stateRef.current;
       setS(p => {
+        const removed = p.goals.find(g => g.id === id);
         const curDel = normalizeDeleted(p.deletedIds);
         return {
           ...p,
           goals: p.goals.filter(g => g.id !== id),
           deletedIds: { ...curDel, goals: addUnique(curDel.goals, id) },
+          recentlyDeleted: removed ? pushDeleted(p.recentlyDeleted, { kind: 'goal', deletedAt: new Date().toISOString(), item: removed }) : p.recentlyDeleted,
         };
       });
       const url = getBackendUrl();
@@ -582,6 +786,129 @@ function useFinanceState() {
           })
           .catch(err => console.warn('Backend deleteGoal error:', err));
       }
+    },
+    restoreGoal: (goal: Goal) => {
+      const prev = stateRef.current;
+      setS(p => {
+        const curDel = normalizeDeleted(p.deletedIds);
+        return {
+          ...p,
+          goals: p.goals.some(g => g.id === goal.id) ? p.goals : [...p.goals, goal],
+          deletedIds: { ...curDel, goals: curDel.goals.filter(d => d !== goal.id) },
+          recentlyDeleted: (p.recentlyDeleted ?? []).filter(entry => !(entry.kind === 'goal' && entry.item.id === goal.id)),
+        };
+      });
+      const url = getBackendUrl();
+      if (url && typeof navigator !== 'undefined' && navigator.onLine) {
+        saveGoalBackend(url, goal, prev.profileId).catch(err => console.warn('Backend restoreGoal error:', err));
+      }
+    },
+    restoreDeleted: (index: number) => {
+      const entry = stateRef.current.recentlyDeleted?.[index];
+      if (!entry) return;
+      if (entry.kind === 'expense') actions.restoreExpense(entry.item);
+      else if (entry.kind === 'subscription') actions.restoreSub(entry.item);
+      else if (entry.kind === 'split') actions.restoreSplit(entry.item);
+      else actions.restoreGoal(entry.item);
+    },
+    clearRecentlyDeleted: () => setS(p => ({ ...p, recentlyDeleted: [] })),
+    loadDemoData: () => {
+      const cur = stateRef.current;
+      const demo = makeDemoData(cur.currency);
+      setS(p => ({
+        ...p,
+        expenses: [...demo.expenses, ...p.expenses],
+        subscriptions: [...p.subscriptions, ...demo.subscriptions],
+        splits: [...demo.splits, ...p.splits],
+        goals: [...p.goals, ...demo.goals],
+        budgets: { ...p.budgets, ...demo.budgets },
+        monthlyBudget: p.monthlyBudget > 0 ? p.monthlyBudget : demo.monthlyBudget,
+      }));
+    },
+    dismissTip: (tipId: string) => setS(p => ({
+      ...p,
+      dismissedTips: addUnique(Array.isArray(p.dismissedTips) ? p.dismissedTips : [], tipId),
+    })),
+    saveCategoryRule: (keyword: string, category: CategoryId) => {
+      if (category === 'other' || !isMeaningfulRuleKey(keyword)) return;
+      const key = normalizeRuleKey(keyword);
+      setS(p => ({
+        ...p,
+        categoryRules: { ...(p.categoryRules ?? {}), [key]: category },
+      }));
+    },
+    mergeDuplicates: (): { removedCount: number; repairedCount: number } => {
+      const cur = stateRef.current;
+      const groups = findDuplicateGroups(cur.expenses);
+      const dupRefs = new Set<Expense>(groups.flatMap(g => g.duplicates));
+      const keptIds = new Set(groups.map(g => g.keep.id));
+      let repairedCount = 0;
+
+      const cleaned = cur.expenses
+        .filter(e => !dupRefs.has(e))
+        .map(e => {
+          if (isCorruptedId(e.id)) {
+            repairedCount++;
+            return { ...e, id: uid(), synced: false };
+          }
+          return e;
+        });
+
+      const removedCount = dupRefs.size;
+      if (removedCount === 0 && repairedCount === 0) {
+        return { removedCount: 0, repairedCount: 0 };
+      }
+
+      const nowIso = new Date().toISOString();
+      setS(p => {
+        let recent = p.recentlyDeleted;
+        const curDel = normalizeDeleted(p.deletedIds);
+        let nextDelExp = curDel.expenses;
+        for (const dup of dupRefs) {
+          recent = pushDeleted(recent, { kind: 'expense', deletedAt: nowIso, item: dup });
+          if (!isCorruptedId(dup.id) && !keptIds.has(dup.id)) {
+            nextDelExp = addUnique(nextDelExp, dup.id);
+          }
+        }
+        return {
+          ...p,
+          expenses: cleaned,
+          recentlyDeleted: recent,
+          deletedIds: { ...curDel, expenses: nextDelExp },
+        };
+      });
+
+      return { removedCount, repairedCount };
+    },
+    importExpenses: (items: Expense[]): number => {
+      if (items.length === 0) return 0;
+      const cur = stateRef.current;
+      const existingIds = new Set(cur.expenses.map(e => e.id).filter(id => !isCorruptedId(id)));
+      const normalized = items.map(item => {
+        let nextId = item.id;
+        if (!nextId || isCorruptedId(nextId) || existingIds.has(nextId)) {
+          nextId = uid();
+        }
+        existingIds.add(nextId);
+        return { ...item, id: nextId, synced: false };
+      });
+      const hasIncome = normalized.some(e => e.type === 'income' && e.category !== 'carryover');
+      setS(p => {
+        const nextExpenses = [...normalized, ...p.expenses];
+        let nextBudget = p.monthlyBudget;
+        if (p.autoBudget && hasIncome) {
+          const smart = calculateSmartBudget(nextExpenses, p.subscriptions, p.currency, p.budgetSpendingRatio ?? 0.75);
+          if (smart.hasIncomeData && smart.recommendedBudget > 0) {
+            nextBudget = smart.recommendedBudget;
+          }
+        }
+        return {
+          ...p,
+          expenses: nextExpenses,
+          monthlyBudget: nextBudget,
+        };
+      });
+      return normalized.length;
     },
     applySmartBudget: (customRatio?: number): SmartBudgetResult => {
       const cur = stateRef.current;
@@ -635,12 +962,13 @@ function useFinanceState() {
           nextBudget = smart.recommendedBudget;
         }
       }
+      const serializedPin = cur.pinHash && cur.pinSalt ? `${cur.pinSalt}:${cur.pinHash}` : (cur.pin ?? '');
       const payload = {
         user_id: cur.profileId,
         name: patch.name ?? cur.userName,
         email: patch.email ?? cur.email,
         currency: nextCurrency,
-        pin: patch.pin ?? cur.pin ?? '',
+        pin: patch.pin ?? serializedPin,
         biometric: patch.biometric ?? cur.biometric,
         monthlyBudget: nextBudget,
       };
@@ -674,7 +1002,7 @@ function useFinanceState() {
               email: cur.email,
               name: cur.userName,
               currency: cur.currency,
-              pin: cur.pin ?? '',
+              pin: cur.pinHash && cur.pinSalt ? `${cur.pinSalt}:${cur.pinHash}` : (cur.pin ?? ''),
               biometric: cur.biometric,
               monthlyBudget: cur.monthlyBudget,
             });
@@ -804,6 +1132,7 @@ function useFinanceState() {
     reset: () => {
       localStorage.removeItem(KEY); localStorage.removeItem(PROFILES_KEY); profilesRef.current = [];
       const fresh = defaults();
+      setStorageBytes(0);
       setProfiles([]); setS(fresh); stateRef.current = fresh; setLocked(true); setCreatingProfile(false); setDetailId(null); setFormOpen({ open: false });
     },
     exportBackup: () => {
@@ -877,9 +1206,12 @@ function useFinanceState() {
 
       const remoteUser = remote.user;
       const userName = remoteUser?.name || 'User';
-      const userEmail = remoteUser?.email || (identifier && identifier.includes('@') ? identifier.trim() : 'user@example.com');
+      const userEmail = remoteUser?.email || (identifier && identifier.includes('@') ? identifier.trim() : '');
       const currency = remoteUser?.default_currency || 'USD';
-      const pin = remoteUser?.pin_hash || '1234';
+      const parsedPin = parseRemotePinHash(remoteUser?.pin_hash);
+      const hashedPin = parsedPin.pin && !parsedPin.pinHash
+        ? await createPinCredential(parsedPin.pin)
+        : { pinHash: parsedPin.pinHash, pinSalt: parsedPin.pinSalt };
       const biometric = Boolean(remoteUser?.biometrics_enabled);
       const monthlyBudget = remote.monthlyBudget || remoteUser?.monthly_budget || 3000;
       const profileId = remoteUser?.id || uid();
@@ -890,7 +1222,9 @@ function useFinanceState() {
         userName,
         email: userEmail,
         currency,
-        pin,
+        pin: null,
+        pinHash: hashedPin.pinHash,
+        pinSalt: hashedPin.pinSalt,
         biometric,
         monthlyBudget,
         expenses: remote.expenses,
@@ -899,6 +1233,7 @@ function useFinanceState() {
         goals: remote.goals || [],
         budgets: remote.budgets,
         deletedIds: emptyDeleted(),
+        recentlyDeleted: [],
         sheetConnected: true,
         sheetName: 'Google Sheets · Cloud Backup',
         backendUrl: url,
@@ -908,15 +1243,19 @@ function useFinanceState() {
         lockedUntil: 0,
       };
 
-      const others = profilesRef.current.filter(p => p.profileId !== profileId && p.email.toLowerCase() !== userEmail.toLowerCase());
+      const others = profilesRef.current.filter(
+        p => p.profileId !== profileId && (!userEmail || p.email.toLowerCase() !== userEmail.toLowerCase()),
+      );
       const list = [...others, restored];
       profilesRef.current = list;
       setProfiles(list);
       setS(restored);
       stateRef.current = restored;
       try {
-        localStorage.setItem(PROFILES_KEY, JSON.stringify({ activeId: restored.profileId, profiles: list }));
+        const serialized = JSON.stringify({ activeId: restored.profileId, profiles: list });
+        localStorage.setItem(PROFILES_KEY, serialized);
         localStorage.removeItem(KEY);
+        setStorageBytes(serialized.length * 2);
       } catch (e) {
         console.warn('Could not save restored profile to localStorage', e);
       }
@@ -928,9 +1267,28 @@ function useFinanceState() {
     },
   };
   syncRef.current = actions.sync;
+  const hasPin = Boolean(s.pinHash || s.pin);
+  const receiptCount = useMemo(() => s.expenses.filter(e => Boolean(e.receipt)).length, [s.expenses]);
+  const storageWarning = storageBytes >= STORAGE_LIMIT_BYTES * 0.75;
   return {
-    ...s, ready, locked, formOpen, detailId, syncing, online, creatingProfile,
-    profiles: profiles.map(p => ({ id: p.profileId, name: p.userName, email: p.email })), ...actions,
+    ...s,
+    ready,
+    locked,
+    hasPin,
+    formOpen,
+    detailId,
+    syncing,
+    online,
+    creatingProfile,
+    selectedMonth,
+    setSelectedMonth,
+    shiftSelectedMonth,
+    storageBytes,
+    storageLimitBytes: STORAGE_LIMIT_BYTES,
+    storageWarning,
+    receiptCount,
+    profiles: profiles.map(p => ({ id: p.profileId, name: p.userName, email: p.email })),
+    ...actions,
   };
 }
 
@@ -938,7 +1296,10 @@ type Ctx = ReturnType<typeof useFinanceState>;
 const FinanceCtx = createContext<Ctx | null>(null);
 export function FinanceProvider({ children }: { children: ReactNode }) { const v = useFinanceState(); return <FinanceCtx.Provider value={v}>{children}</FinanceCtx.Provider>; }
 export function useFinance() { const c = useContext(FinanceCtx); if (!c) throw new Error('useFinance outside provider'); return c; }
-export const haptic = (ms: number | number[] = 10) => { try { navigator.vibrate?.(ms); } catch { /* unsupported */ } };
+export const haptic = (ms: number | number[] = 10) => {
+  if (!hapticsEnabledRef) return;
+  try { navigator.vibrate?.(ms); } catch { /* unsupported */ }
+};
 export function useMonthStats(month: Date) {
   const f = useFinance();
   return useMemo(() => ({ inMonth: f.expenses.filter(e => { const d = new Date(e.date); return !isNaN(d.getTime()) && d.getFullYear() === month.getFullYear() && d.getMonth() === month.getMonth(); }) }), [f.expenses, month]);

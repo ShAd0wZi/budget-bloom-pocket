@@ -1,26 +1,37 @@
 import {
   IconFood as Utensils, IconTransport as Car, IconShopping as ShoppingBag, IconBills as Receipt,
   IconFun as Film, IconHealth as HeartPulse, IconTravel as Plane, IconGroceries as ShoppingCart,
-  IconEducation as GraduationCap, IconSalary as Briefcase, IconOther as CircleEllipsis, type AppIcon as LucideIcon,
+  IconEducation as GraduationCap, IconSalary as Briefcase, IconOther as CircleEllipsis,
+  IconSubscriptions as RepeatIcon, IconGift as GiftIcon, IconRefund as RefundIcon, IconCarryover as CarryoverIcon,
+  type AppIcon as LucideIcon,
 } from "@/components/finance/icons";
 
 export type CategoryId =
-  | "food" | "transport" | "shopping" | "bills" | "entertainment" | "health"
-  | "travel" | "groceries" | "education" | "salary" | "other";
+  | "food" | "transport" | "shopping" | "bills" | "subscriptions" | "entertainment" | "health"
+  | "travel" | "groceries" | "education" | "salary" | "gift" | "refund" | "carryover" | "other";
 
-export const CATEGORIES: { id: CategoryId; label: string; icon: LucideIcon; color: string; keywords: string[] }[] = [
-  { id: "food", label: "Food & Drink", icon: Utensils, color: "var(--cat-1)", keywords: ["coffee", "lunch", "dinner", "breakfast", "food", "pizza", "restaurant", "cafe", "drink", "beer"] },
-  { id: "groceries", label: "Groceries", icon: ShoppingCart, color: "var(--cat-2)", keywords: ["grocery", "groceries", "supermarket", "market", "milk", "vegetables"] },
-  { id: "transport", label: "Transport", icon: Car, color: "var(--cat-3)", keywords: ["uber", "taxi", "bus", "train", "fuel", "gas", "petrol", "parking", "metro"] },
-  { id: "shopping", label: "Shopping", icon: ShoppingBag, color: "var(--cat-4)", keywords: ["clothes", "shoes", "amazon", "shopping", "gift"] },
-  { id: "bills", label: "Bills", icon: Receipt, color: "var(--cat-5)", keywords: ["rent", "electricity", "water", "internet", "phone", "bill"] },
-  { id: "entertainment", label: "Fun", icon: Film, color: "var(--cat-6)", keywords: ["movie", "netflix", "spotify", "concert", "game", "cinema"] },
-  { id: "health", label: "Health", icon: HeartPulse, color: "var(--cat-7)", keywords: ["doctor", "pharmacy", "gym", "medicine", "dentist"] },
-  { id: "travel", label: "Travel", icon: Plane, color: "var(--cat-8)", keywords: ["flight", "hotel", "airbnb", "trip", "travel"] },
-  { id: "education", label: "Education", icon: GraduationCap, color: "var(--cat-9)", keywords: ["book", "course", "tuition", "school", "class"] },
-  { id: "salary", label: "Salary", icon: Briefcase, color: "var(--cat-10)", keywords: ["salary", "paycheck", "bonus", "freelance"] },
-  { id: "other", label: "Other", icon: CircleEllipsis, color: "var(--cat-11)", keywords: [] },
+export type CategoryKind = "expense" | "income" | "both";
+
+export const CATEGORIES: { id: CategoryId; label: string; icon: LucideIcon; color: string; kind: CategoryKind; keywords: string[] }[] = [
+  { id: "food", label: "Food & Drink", icon: Utensils, color: "var(--cat-1)", kind: "expense", keywords: ["coffee", "lunch", "dinner", "breakfast", "food", "pizza", "restaurant", "cafe", "drink", "beer", "snack", "dessert", "desert", "bakery", "milkshake", "tea"] },
+  { id: "groceries", label: "Groceries", icon: ShoppingCart, color: "var(--cat-2)", kind: "expense", keywords: ["grocery", "groceries", "supermarket", "market", "milk", "vegetables"] },
+  { id: "transport", label: "Transport", icon: Car, color: "var(--cat-3)", kind: "expense", keywords: ["uber", "taxi", "bus", "train", "fuel", "gas", "petrol", "parking", "metro", "tuk", "tuktuk", "pickme", "commute"] },
+  { id: "shopping", label: "Shopping", icon: ShoppingBag, color: "var(--cat-4)", kind: "expense", keywords: ["clothes", "shoes", "amazon", "shopping", "gift"] },
+  { id: "bills", label: "Bills", icon: Receipt, color: "var(--cat-5)", kind: "expense", keywords: ["rent", "electricity", "water", "internet", "phone", "bill", "router", "data", "reload", "wifi", "broadband"] },
+  { id: "subscriptions", label: "Subscriptions", icon: RepeatIcon, color: "var(--cat-12)", kind: "expense", keywords: ["renewal", "subscription", "netflix", "spotify", "youtube", "yt music", "icloud", "google ai", "prime", "koko"] },
+  { id: "entertainment", label: "Fun", icon: Film, color: "var(--cat-6)", kind: "expense", keywords: ["movie", "concert", "game", "cinema"] },
+  { id: "health", label: "Health", icon: HeartPulse, color: "var(--cat-7)", kind: "expense", keywords: ["doctor", "pharmacy", "gym", "medicine", "dentist"] },
+  { id: "travel", label: "Travel", icon: Plane, color: "var(--cat-8)", kind: "expense", keywords: ["flight", "hotel", "airbnb", "trip", "travel"] },
+  { id: "education", label: "Education", icon: GraduationCap, color: "var(--cat-9)", kind: "expense", keywords: ["book", "course", "tuition", "school", "class"] },
+  { id: "salary", label: "Salary", icon: Briefcase, color: "var(--cat-10)", kind: "income", keywords: ["salary", "paycheck", "bonus", "freelance"] },
+  { id: "gift", label: "Gift & Family", icon: GiftIcon, color: "var(--cat-13)", kind: "income", keywords: ["gift", "family", "parents", "ammi", "thaththa", "spare", "allowance"] },
+  { id: "refund", label: "Refund", icon: RefundIcon, color: "var(--cat-14)", kind: "income", keywords: ["refund", "cashback", "reimburse", "return"] },
+  { id: "carryover", label: "Carry-over", icon: CarryoverIcon, color: "var(--cat-15)", kind: "income", keywords: ["carry", "carry-over", "carryover", "last month", "balance from", "remaining from"] },
+  { id: "other", label: "Other", icon: CircleEllipsis, color: "var(--cat-11)", kind: "both", keywords: [] },
 ];
+
+export const EXPENSE_CATEGORIES = CATEGORIES.filter((c) => c.kind !== "income");
+export const INCOME_CATEGORIES = CATEGORIES.filter((c) => c.kind === "income" || c.id === "other");
 
 export const getCategory = (id: string) => CATEGORIES.find((c) => c.id === id) ?? CATEGORIES[CATEGORIES.length - 1]!;
 
@@ -66,10 +77,18 @@ export type Goal = { id: string; name: string; emoji: string; target: number; sa
 
 export const PAYMENT_METHODS = ["Card", "Cash", "Bank transfer", "Wallet"];
 
-export const uid = () =>
-  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+export const uid = () => {
+  const raw = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
     ? crypto.randomUUID().replace(/-/g, "").slice(0, 8)
     : Math.random().toString(36).slice(2, 10);
+  return `tx_${raw}`;
+};
+
+export function isCorruptedId(id: string): boolean {
+  const trimmed = id.trim();
+  if (!trimmed) return true;
+  return /^[+-]?\d+(?:\.\d+)?[eE][+-]?\d+$/.test(trimmed);
+}
 
 export function sanitizeDecimal(raw: string): string {
   const cleaned = raw.replace(/[^\d.]/g, "");
@@ -87,6 +106,179 @@ export function makeSeed() {
     splits: [] as Split[],
     goals: [] as Goal[],
   };
+}
+
+function roundDemoAmount(usdAmount: number, currency: string): number {
+  const converted = convert(usdAmount, "USD", currency);
+  const highUnit = currency === "LKR" || currency === "INR" || currency === "JPY";
+  if (highUnit) return Math.max(10, Math.round(converted / 10) * 10);
+  return Math.round(converted * 100) / 100;
+}
+
+export function makeDemoData(currency: string, now = new Date()): {
+  expenses: Expense[];
+  subscriptions: Subscription[];
+  splits: Split[];
+  goals: Goal[];
+  budgets: Record<string, Record<string, number>>;
+  monthlyBudget: number;
+} {
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  const d = now.getDate();
+  const isoDay = (dayOffset: number, hour = 12) => {
+    const targetDay = Math.max(1, Math.min(d, d + dayOffset));
+    return new Date(y, m, targetDay, hour, 0, 0).toISOString();
+  };
+  const futureIso = (daysAhead: number) => {
+    const dt = new Date(y, m, d + daysAhead, 12, 0, 0);
+    return dt.toISOString();
+  };
+
+  const amt = (usd: number) => roundDemoAmount(usd, currency);
+  const salary = amt(3200);
+  const dinnerId = uid();
+
+  const expenses: Expense[] = [
+    {
+      id: uid(),
+      title: "Monthly Salary",
+      note: "Main paycheck",
+      amount: salary,
+      currency,
+      category: "salary",
+      date: new Date(y, m, 1, 9, 0, 0).toISOString(),
+      type: "income",
+      paymentMethod: "Bank transfer",
+      synced: false,
+    },
+    {
+      id: uid(),
+      title: "ATM Cash Withdrawal",
+      note: "Pocket cash for the week",
+      amount: amt(120),
+      currency,
+      category: "other",
+      date: isoDay(-4, 10),
+      type: "transfer",
+      paymentMethod: "Cash",
+      synced: false,
+    },
+    {
+      id: uid(),
+      title: "Fresh Market Groceries",
+      note: "Weekly essentials",
+      amount: amt(68),
+      currency,
+      category: "groceries",
+      date: isoDay(-3, 17),
+      type: "expense",
+      paymentMethod: "Card",
+      synced: false,
+    },
+    {
+      id: uid(),
+      title: "Electricity & Internet",
+      note: "Monthly utilities",
+      amount: amt(95),
+      currency,
+      category: "bills",
+      date: isoDay(-2, 11),
+      type: "expense",
+      paymentMethod: "Bank transfer",
+      synced: false,
+    },
+    {
+      id: dinnerId,
+      title: "Dinner with Friends",
+      note: "Split evenly",
+      amount: amt(80),
+      currency,
+      category: "food",
+      date: isoDay(-1, 20),
+      type: "expense",
+      paymentMethod: "Card",
+      synced: false,
+    },
+    {
+      id: uid(),
+      title: "Metro Pass Top-Up",
+      note: "Commute",
+      amount: amt(32),
+      currency,
+      category: "transport",
+      date: isoDay(0, 8),
+      type: "expense",
+      paymentMethod: "Cash",
+      synced: false,
+    },
+    {
+      id: uid(),
+      title: "Morning Coffee",
+      note: "Oat latte",
+      amount: amt(6),
+      currency,
+      category: "food",
+      date: isoDay(0, 9),
+      type: "expense",
+      paymentMethod: "Cash",
+      synced: false,
+    },
+  ];
+
+  const subscriptions: Subscription[] = [
+    {
+      id: uid(),
+      name: "Cloud Storage",
+      amount: amt(10),
+      frequency: "monthly",
+      nextDue: futureIso(4),
+      category: "bills",
+    },
+    {
+      id: uid(),
+      name: "Streaming Bundle",
+      amount: amt(18),
+      frequency: "monthly",
+      nextDue: futureIso(18),
+      category: "entertainment",
+    },
+  ];
+
+  const splits: Split[] = [
+    {
+      id: uid(),
+      person: "Alex",
+      note: "Dinner with Friends",
+      amount: amt(40),
+      settled: false,
+      expenseId: dinnerId,
+    },
+  ];
+
+  const goals: Goal[] = [
+    {
+      id: uid(),
+      name: "Emergency Fund",
+      emoji: "🛡️",
+      target: amt(2500),
+      saved: amt(900),
+      createdAt: now.toISOString(),
+    },
+  ];
+
+  const mk = monthKey(now);
+  const budgets: Record<string, Record<string, number>> = {
+    [mk]: {
+      food: amt(350),
+      groceries: amt(400),
+      transport: amt(150),
+    },
+  };
+
+  const monthlyBudget = Math.max(50, Math.round((salary * 0.75) / 10) * 10);
+
+  return { expenses, subscriptions, splits, goals, budgets, monthlyBudget };
 }
 
 export const sortByDateDesc = <T extends { date: string }>(list: T[]) =>
@@ -114,6 +306,10 @@ export function lockoutMs(failedAttempts: number) {
   if (failedAttempts < MAX_ATTEMPTS) return 0;
   const tier = Math.floor(failedAttempts / MAX_ATTEMPTS) - 1;
   return 30_000 * 2 ** tier;
+}
+
+export function attemptsLeftBeforeLockout(failedAttempts: number) {
+  return MAX_ATTEMPTS - (failedAttempts % MAX_ATTEMPTS);
 }
 
 const PREFIX_SYMBOL_TO_CURRENCY: [string, string][] = [

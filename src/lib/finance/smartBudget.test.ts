@@ -62,4 +62,14 @@ describe('calculateSmartBudget', () => {
     // 10 * 4.33 = 43.3 + 120 / 12 = 10 -> 53.3 -> rounded to 53
     expect(cost).toBe(53);
   });
+
+  it('excludes carry-over income from monthly income calculation', () => {
+    const expenses: Expense[] = [
+      { ...mockTx('1', 'Last Month Left', 1500, 'income'), category: 'carryover' },
+      mockTx('2', 'Salary', 4000, 'income'),
+    ];
+    const res = calculateSmartBudget(expenses, [], 'USD', 0.75);
+    expect(res.monthlyIncome).toBe(4000);
+    expect(res.recommendedBudget).toBe(3000);
+  });
 });

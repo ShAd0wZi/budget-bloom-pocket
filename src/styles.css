@@ -97,6 +97,8 @@
   --cat-4: oklch(0.68 0.2 350); --cat-5: oklch(0.78 0.15 85); --cat-6: oklch(0.62 0.18 300);
   --cat-7: oklch(0.65 0.2 20); --cat-8: oklch(0.7 0.13 200); --cat-9: oklch(0.6 0.12 270);
   --cat-10: oklch(0.82 0.18 125); --cat-11: oklch(0.6 0.02 160);
+  --cat-12: oklch(0.66 0.17 285); --cat-13: oklch(0.72 0.17 330);
+  --cat-14: oklch(0.7 0.15 190); --cat-15: oklch(0.74 0.14 105);
   --chart-1: var(--cat-1); --chart-2: var(--cat-2); --chart-3: var(--cat-3); --chart-4: var(--cat-4); --chart-5: var(--cat-5);
   --sidebar: oklch(0.98 0 0); --sidebar-foreground: var(--foreground); --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground); --sidebar-accent: var(--muted); --sidebar-accent-foreground: var(--foreground);
@@ -171,4 +173,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
 }

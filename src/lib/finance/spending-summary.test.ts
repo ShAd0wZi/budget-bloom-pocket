@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { dailySpendingTotals, spendingSummary } from './spending-summary';
-import type { Expense } from './data';
+import type { Expense, Subscription } from './data';
 const tx = (amount: number, date: string, type: Expense['type'] = 'expense', currency = 'LKR') => ({ amount, date, type, currency }) as Expense;
 describe('Expenses spending summaries', () => {
   it('shows the complete expense spend for each date, excluding income and transfers', () => {
@@ -33,5 +33,16 @@ describe('Expenses spending summaries', () => {
     const now = new Date(2026, 10, 7);
     expect(spendingSummary([tx(92, '2026-11-07', 'expense', 'EUR'), tx(500, 'not-a-date')], 'USD', 0, now).todaySpent).toBeCloseTo(100);
     expect(spendingSummary([], 'LKR', 0, now)).toMatchObject({ todaySpent: 0, weekSpent: 0, safeToday: 0 });
+  });
+  it('sets aside upcoming bills due in the current month from safe-to-spend', () => {
+    const now = new Date(2026, 10, 1); // Nov 1: 30 days left
+    const subs: Subscription[] = [
+      { id: 's1', name: 'Rent', amount: 600, frequency: 'monthly', nextDue: '2026-11-15T12:00:00', category: 'bills' },
+      { id: 's2', name: 'Next month', amount: 500, frequency: 'monthly', nextDue: '2026-12-05T12:00:00', category: 'bills' },
+    ];
+    const result = spendingSummary([], 'USD', 3000, now, subs);
+    expect(result.upcomingBillsTotal).toBe(600);
+    expect(result.remainingAfterBills).toBe(2400);
+    expect(result.safeToday).toBe(80);
   });
 });
